@@ -74,7 +74,11 @@ class MoreScreen extends StatelessWidget {
                 ),
               ),
             ),
-          ScreenHint(hintId: 'more', text: context.tr('hints.more')),
+          businessMode
+              ? ScreenHint(
+                  hintId: 'business_more',
+                  text: context.tr('business.hint.more'))
+              : ScreenHint(hintId: 'more', text: context.tr('hints.more')),
           ...items.map((item) {
           final (icon, title, screen) = item;
           return Padding(

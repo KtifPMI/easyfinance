@@ -14,9 +14,9 @@ import 'models/dimension.dart';
 
 /// Экран «Отчёты» бизнес-режима.
 ///
-/// Все числа приходят с сервера (`dimensions.report`). Отчёты пронумерованы
-/// 1–10 для пользователя; на сервере они по-прежнему называются R1…R12
-/// (R6 и R9 скрыты — для них нет данных).
+/// Все числа приходят с сервера (`dimensions.report`). В UI выводятся 7
+/// отчётов под номерами 1–7: R1, R2, R3, R4, R8, R11, R12.
+/// Остальные серверные типы в список не входят.
 class BusinessReportsScreen extends StatefulWidget {
   final bool showBackButton;
   const BusinessReportsScreen({super.key, this.showBackButton = true});
@@ -490,7 +490,9 @@ class _BusinessReportsScreenState extends State<BusinessReportsScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
         children: [
-          ScreenHint(hintId: 'reports', text: context.tr('business.hint.reports')),
+          ScreenHint(
+              hintId: 'business_reports',
+              text: context.tr('business.hint.reports')),
           const SizedBox(height: 12),
 
           Text(context.tr('business.report.period'),

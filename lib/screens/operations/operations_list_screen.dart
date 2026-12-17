@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:easy_localization/easy_localization.dart';
 import '../../business/data/dimensions_repository.dart';
 import '../../business/models/dimension.dart';
+import '../../business/business_mode.dart';
 import '../../components/common/expandable_fab.dart';
 import '../../components/common/screen_hint.dart';
 import '../../components/common/screen_scaffold.dart';
@@ -212,6 +213,7 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final businessMode = context.watch<BusinessMode>().enabled;
     return Consumer<FinanceStore>(
       builder: (context, store, _) {
         final ops = _opsFor(store);
@@ -250,7 +252,13 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            ScreenHint(hintId: 'operations', text: context.tr('hints.operations')),
+                            businessMode
+                                ? ScreenHint(
+                                    hintId: 'business_operations',
+                                    text: context.tr('business.hint.operations'))
+                                : ScreenHint(
+                                    hintId: 'operations',
+                                    text: context.tr('hints.operations')),
                             const SizedBox(height: 16),
                             Row(
                               children: [

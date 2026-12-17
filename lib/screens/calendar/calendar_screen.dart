@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import '../../components/common/app_card.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../components/common/screen_hint.dart';
+import '../../business/business_mode.dart';
 import '../../store/finance_store.dart';
 import '../../store/planned_payment_store.dart';
 import '../../theme/theme.dart';
@@ -87,6 +88,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final businessMode = context.watch<BusinessMode>().enabled;
     return Consumer2<FinanceStore, PlannedPaymentStore>(
       builder: (context, store, plannedStore, _) {
         final now = DateTime.now();
@@ -171,7 +173,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
             child: Column(
               children: [
-                ScreenHint(hintId: 'calendar', text: context.tr('hints.calendar')),
+                businessMode
+                    ? ScreenHint(
+                        hintId: 'business_calendar',
+                        text: context.tr('business.hint.calendar'))
+                    : ScreenHint(
+                        hintId: 'calendar',
+                        text: context.tr('hints.calendar')),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [

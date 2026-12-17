@@ -123,7 +123,11 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ScreenHint(hintId: 'home', text: context.tr('hints.home')),
+              businessMode
+                  ? ScreenHint(
+                      hintId: 'business_home',
+                      text: context.tr('business.hint.home'))
+                  : ScreenHint(hintId: 'home', text: context.tr('hints.home')),
               if (businessMode) ...[
                 // Бизнес-режим: страница начинается с зелёной карты баланса;
                 // шапка с именем/тарифом и баннер мокапа убраны по правке.

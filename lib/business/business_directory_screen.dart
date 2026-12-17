@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
 import '../../components/common/app_card.dart';
 import '../../components/common/screen_scaffold.dart';
+import '../../components/common/screen_hint.dart';
 import '../../store/finance_store.dart';
 import '../../theme/theme.dart';
 import 'data/dimensions_repository.dart';
@@ -75,6 +76,9 @@ class _BusinessDirectoryScreenState extends State<BusinessDirectoryScreen>
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Column(
           children: [
+            ScreenHint(
+                hintId: 'business_directory',
+                text: context.tr('business.hint.directory')),
             Container(
               margin: const EdgeInsets.only(bottom: 8),
               decoration: BoxDecoration(

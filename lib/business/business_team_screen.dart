@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
 import '../../components/common/app_card.dart';
 import '../../components/common/screen_scaffold.dart';
+import '../../components/common/screen_hint.dart';
 import '../../theme/theme.dart';
 import '../../utils/format.dart';
 import 'data/orgs_api_repository.dart';
@@ -338,6 +339,10 @@ class _BusinessTeamScreenState extends State<BusinessTeamScreen> {
         padding: EdgeInsets.fromLTRB(
             16, 16, 16, 96 + MediaQuery.viewPaddingOf(context).bottom),
         children: [
+          ScreenHint(
+              hintId: 'business_team',
+              text: context.tr('business.hint.team')),
+          const SizedBox(height: 12),
           _intro(context),
           const SizedBox(height: 16),
           if (_loading)
