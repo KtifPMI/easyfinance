@@ -5,13 +5,19 @@ import '../utils/currency_utils.dart';
 
 bool showKopeks = true;
 bool showKopeksInOps = true;
+bool showKopeksInReports = true;
 
 bool _boundShowKopeks = true;
 bool _boundShowKopeksInOps = true;
+bool _boundShowKopeksInReports = true;
 bool _formatBound = false;
-void bindFormatSettings(bool kopeks, bool kopeksInOps) {
+
+bool shouldShowKopeksInReports() => _formatBound ? _boundShowKopeksInReports : showKopeksInReports;
+
+void bindFormatSettings(bool kopeks, bool kopeksInOps, [bool? kopeksInReports]) {
   _boundShowKopeks = kopeks;
   _boundShowKopeksInOps = kopeksInOps;
+  _boundShowKopeksInReports = kopeksInReports ?? showKopeksInReports;
   _formatBound = true;
 }
 
@@ -62,6 +68,13 @@ String formatMoneyOps(double amount, {String currency = 'RUB'}) {
 String formatMoney(double amount, {String currency = 'RUB'}) {
   final hide = _formatBound ? !_boundShowKopeks : !showKopeks;
   if (hide) {
+    return formatMoneyWhole(amount, currency: currency);
+  }
+  return _formatMoneyWithKopeks(amount, currency: currency);
+}
+
+String formatMoneyReports(double amount, {String currency = 'RUB'}) {
+  if (!shouldShowKopeksInReports()) {
     return formatMoneyWhole(amount, currency: currency);
   }
   return _formatMoneyWithKopeks(amount, currency: currency);

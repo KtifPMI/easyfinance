@@ -54,8 +54,24 @@ bool signAfterAmount({String? locale, String currency = 'RUB'}) {
 }
 
 const List<String> allCurrencyCodes = [
-  'RUB', 'USD', 'EUR', 'GBP', 'CHF', 'CNY', 'JPY',
-  'BYN', 'UAH', 'KZT', 'PLN', 'CZK', 'SEK', 'NOK',
+  'BGL', 'BMD', 'DASH', 'MVR', 'MWK', 'NMC', 'PKR', 'QTUM', 'TND', 'ZEC', 'ZWL',
+  'AED', 'AFN', 'ALL', 'AMD', 'ANG', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN',
+  'BAM', 'BBD', 'BDT', 'BGN', 'BHD', 'BIF', 'BND', 'BOB', 'BRL', 'BSD',
+  'BTN', 'BWP', 'BYN', 'BYR', 'BZD', 'CAD', 'CDF', 'CHF', 'CLP', 'CNY',
+  'COP', 'CRC', 'CUP', 'CVE', 'CZK', 'DASH', 'DJF', 'DKK', 'DOP', 'DZD',
+  'EGP', 'ERN', 'ETB', 'EUR', 'FJD', 'FKP', 'GBP', 'GEL', 'GHC', 'GIP',
+  'GMD', 'GNF', 'GTQ', 'GWP', 'GYD', 'HKD', 'HNL', 'HRK', 'HTG', 'HUF',
+  'IDR', 'ILS', 'INR', 'IQD', 'IRR', 'ISK', 'JMD', 'JOD', 'JPY', 'KES',
+  'KGS', 'KHR', 'KMF', 'KPW', 'KRW', 'KWD', 'KYD', 'KZT', 'LAK', 'LBP',
+  'LKR', 'LSL', 'LRD', 'LSK', 'LYD', 'MAD', 'MDL', 'MGF', 'MKD', 'MMK',
+  'MNT', 'MOP', 'MRO', 'MUR', 'MXN', 'MYR', 'MZM', 'NAD', 'NGN', 'NIO',
+  'NOK', 'NPR', 'NZD', 'OMR', 'PAB', 'PEN', 'PGK', 'PHP', 'PLN', 'PRB',
+  'PYG', 'QAR', 'ROL', 'RON', 'RSD', 'RUB', 'RWF', 'SAR', 'SBD', 'SCR',
+  'SDD', 'SEK', 'SGD', 'SHP', 'SLL', 'SOS', 'SRG', 'STD', 'SVC', 'SYP',
+  'SZL', 'THB', 'TJS', 'TMT', 'TOP', 'TPE', 'TRL', 'TRY', 'TTD', 'TWD',
+  'TZS', 'UAH', 'UGX', 'USD', 'UYU', 'UZS', 'VEF', 'VND', 'VUV', 'WST',
+  'WMX', 'XAF', 'XAG', 'XAU', 'XCD', 'XDR', 'XOF', 'XPD', 'XPF', 'XPT',
+  'XRP', 'XMR', 'YER', 'YUM', 'ZAR', 'ZMW', 'ZWD', 'BTC', 'BCH', 'ETH',
 ];
 
 const List<String> defaultWatchedCurrencies = ['RUB', 'USD', 'EUR'];

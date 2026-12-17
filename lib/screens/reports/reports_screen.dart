@@ -225,7 +225,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         children: [
                           Text(context.tr('reports.income'), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.success)),
                           const SizedBox(height: 4),
-                          Text(store.fmt(monthIncome), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textFor(context))),
+                          Text(store.fmtReports(monthIncome), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textFor(context))),
                         ],
                       ),
                     ),
@@ -237,7 +237,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                         children: [
                           Text(context.tr('reports.expense'), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.expense)),
                           const SizedBox(height: 4),
-                          Text(store.fmt(monthExpense), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textFor(context))),
+                          Text(store.fmtReports(monthExpense), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textFor(context))),
                         ],
                       ),
                     ),
@@ -409,7 +409,7 @@ else ...[
                 children: [
                   Expanded(child: Text(tCat(context, e.category.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.textFor(context)))),
                   const SizedBox(width: 8),
-                  Text('${percent.round()}% · ${store.fmt(e.total)}', maxLines: 1, softWrap: false, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
+                  Text('${percent.round()}% · ${store.fmtReports(e.total)}', maxLines: 1, softWrap: false, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
                 ],
               ),
               const SizedBox(height: 4),
@@ -429,7 +429,7 @@ else ...[
             children: [
               Expanded(child: Text(context.tr('reports.other'), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.textSecondaryFor(context)))),
               const SizedBox(width: 8),
-              Text('${monthExpense > 0 ? (otherTotal / monthExpense * 100).round() : 0}% · ${store.fmt(otherTotal)}', maxLines: 1, softWrap: false, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
+              Text('${monthExpense > 0 ? (otherTotal / monthExpense * 100).round() : 0}% · ${store.fmtReports(otherTotal)}', maxLines: 1, softWrap: false, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
             ],
           ),
         ),

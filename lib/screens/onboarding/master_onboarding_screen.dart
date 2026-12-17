@@ -307,6 +307,7 @@ class _MasterOnboardingScreenState extends State<MasterOnboardingScreen> {
         'account_type': _accountType,
         'currency_default': int.parse(_selectedCurrencyId),
         'currency_list': _watchedCurrencyIds.map(int.parse).toList(),
+        'replace_currency_list': true,
         'has_automobile': _hasAutomobile,
         'has_motocycle': _hasMotocycle,
         'has_children': _hasChildren,

@@ -7,7 +7,6 @@ import '../../components/common/app_card.dart';
 import '../../components/common/app_logo.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../services/csv_export_service.dart';
-import '../../services/update_service.dart';
 import '../../services/api_client.dart';
 import '../../store/finance_store.dart';
 import '../../store/locale_store.dart';
@@ -15,6 +14,7 @@ import '../../store/planned_payment_store.dart';
 import '../../store/theme_store.dart';
 import '../../theme/theme.dart';
 import '../../utils/format.dart';
+import '../../utils/currency_utils.dart';
 import '../auth/pin_screen.dart';
 import 'home_modules_settings_screen.dart';
 import 'support_screen.dart';
@@ -31,6 +31,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _pinEnabled = false;
   bool _kopeksEnabled = false;
   bool _kopeksInOpsEnabled = false;
+  bool _kopeksInReportsEnabled = false;
   bool _postOpAnalysisEnabled = true;
 
   @override
@@ -56,9 +57,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final prefs = await SharedPreferences.getInstance();
     final val = prefs.getBool('easyfinance_show_kopeks') ?? true;
     final opsVal = prefs.getBool('easyfinance_show_kopeks_ops') ?? true;
+    final reportsVal = prefs.getBool('easyfinance_show_kopeks_reports') ?? true;
     showKopeks = val;
     showKopeksInOps = opsVal;
-    if (mounted) setState(() { _kopeksEnabled = val; _kopeksInOpsEnabled = opsVal; });
+    showKopeksInReports = reportsVal;
+    if (mounted) setState(() {
+      _kopeksEnabled = val;
+      _kopeksInOpsEnabled = opsVal;
+      _kopeksInReportsEnabled = reportsVal;
+    });
   }
 
   Future<void> _loadPostOpAnalysis() async {
@@ -83,6 +90,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _darkModeItem(context),
           _pinItem(context),
           _amountFormatItem(context),
+          _myCurrenciesItem(context),
           _postOpAnalysisItem(context),
           _startScreenItem(context),
           _infoItem(context.tr('settings.about'), 'v$_appVersion'),
@@ -224,23 +232,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Switch(
                   value: _kopeksEnabled,
                   onChanged: (v) async {
-                    final prefs = await SharedPreferences.getInstance();
                     final store = context.read<FinanceStore>();
+                    final prefs = await SharedPreferences.getInstance();
                     if (v) {
                       await prefs.setBool('easyfinance_show_kopeks', true);
                       await prefs.setBool('easyfinance_show_kopeks_ops', true);
+                      await prefs.setBool('easyfinance_show_kopeks_reports', true);
                       showKopeks = true;
                       showKopeksInOps = true;
+                      showKopeksInReports = true;
                       store.showKopeks = true;
                       store.showKopeksInOps = true;
-                      bindFormatSettings(true, true);
-                      if (mounted) setState(() { _kopeksEnabled = true; _kopeksInOpsEnabled = true; });
+                      store.showKopeksInReports = true;
+                      bindFormatSettings(true, true, true);
+                      if (mounted) setState(() {
+                        _kopeksEnabled = true;
+                        _kopeksInOpsEnabled = true;
+                        _kopeksInReportsEnabled = true;
+                      });
                     } else {
                       await prefs.setBool('easyfinance_show_kopeks', false);
+                      await prefs.setBool('easyfinance_show_kopeks_reports', false);
                       showKopeks = false;
+                      showKopeksInReports = false;
                       store.showKopeks = false;
-                      bindFormatSettings(false, store.showKopeksInOps);
-                      if (mounted) setState(() => _kopeksEnabled = false);
+                      store.showKopeksInReports = false;
+                      bindFormatSettings(false, store.showKopeksInOps, false);
+                      if (mounted) setState(() { _kopeksEnabled = false; _kopeksInReportsEnabled = false; });
                     }
                     if (context.mounted) store.refresh();
                   },
@@ -256,21 +274,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Switch(
                   value: _kopeksInOpsEnabled,
                   onChanged: (v) async {
-                    final prefs = await SharedPreferences.getInstance();
                     final store = context.read<FinanceStore>();
+                    final prefs = await SharedPreferences.getInstance();
                     if (v) {
                       await prefs.setBool('easyfinance_show_kopeks_ops', true);
                       showKopeksInOps = true;
                       store.showKopeksInOps = true;
-                      bindFormatSettings(store.showKopeks, true);
+                      bindFormatSettings(store.showKopeks, true, store.showKopeksInReports);
                       if (mounted) setState(() => _kopeksInOpsEnabled = true);
                     } else {
                       await prefs.setBool('easyfinance_show_kopeks_ops', false);
                       showKopeksInOps = false;
                       store.showKopeksInOps = false;
-                      bindFormatSettings(store.showKopeks, false);
+                      bindFormatSettings(store.showKopeks, false, store.showKopeksInReports);
                       if (mounted) setState(() => _kopeksInOpsEnabled = false);
                     }
+                    if (context.mounted) store.refresh();
+                  },
+                  activeThumbColor: AppColors.primary,
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(context.tr('settings.show_kopeks_reports'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context))),
+                Switch(
+                  value: _kopeksInReportsEnabled,
+                  onChanged: (v) async {
+                    final store = context.read<FinanceStore>();
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool('easyfinance_show_kopeks_reports', v);
+                    showKopeksInReports = v;
+                    store.showKopeksInReports = v;
+                    bindFormatSettings(store.showKopeks, store.showKopeksInOps, v);
+                    if (mounted) setState(() => _kopeksInReportsEnabled = v);
                     if (context.mounted) store.refresh();
                   },
                   activeThumbColor: AppColors.primary,
@@ -283,6 +322,137 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _myCurrenciesItem(BuildContext context) {
+    final store = context.watch<FinanceStore>();
+    final codes = store.allowedCurrencyCodes.toList()..sort();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: InkWell(
+          onTap: () => _showMyCurrenciesPicker(context, store),
+          child: Row(
+            children: [
+              Icon(Icons.currency_exchange, size: 20, color: AppColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(context.tr('settings.my_currencies'), style: const TextStyle(fontSize: 16)),
+                  const SizedBox(height: 2),
+                  Text(codes.join(', '), style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context))),
+                ]),
+              ),
+              Icon(Icons.chevron_right, size: 20, color: AppColors.textSecondaryFor(context)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showMyCurrenciesPicker(BuildContext context, FinanceStore store) async {
+    final all = <String>[
+      for (final c in store.currencies)
+        currencyIdToCode[c['id']?.toString()] ?? c['symbol']?.toString() ?? '',
+      ...allCurrencyCodes,
+    ].where((c) => RegExp(r'^[A-Z]{3}$').hasMatch(c)).toSet().toList()..sort();
+    final selected = {...store.allowedCurrencyCodes};
+    String search = '';
+    final messenger = ScaffoldMessenger.of(context);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final filtered = search.isEmpty
+                      ? all
+                      : all.where((c) => c.toLowerCase().contains(search.toLowerCase()) || _currencyLabel(c, store).toLowerCase().contains(search.toLowerCase())).toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.75,
+            minChildSize: 0.4,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (ctx, scrollCtrl) => Column(
+              children: [
+                const SizedBox(height: 8),
+                Container(width: 36, height: 4, decoration: BoxDecoration(color: AppColors.borderFor(context), borderRadius: BorderRadius.circular(2))),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(children: [
+                    Expanded(child: Text(context.tr('settings.my_currencies'), style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700))),
+                    IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                  ]),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: TextField(
+                    decoration: InputDecoration(hintText: context.tr('common.search'), prefixIcon: const Icon(Icons.search, size: 20), isDense: true, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)), contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10)),
+                    onChanged: (v) => setSheetState(() => search = v),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    itemCount: filtered.length,
+                    itemBuilder: (_, i) {
+                      final code = filtered[i];
+                      final checked = selected.contains(code);
+                      return CheckboxListTile(
+                        value: checked,
+                        title: Text(_currencyLabel(code, store), style: const TextStyle(fontSize: 15)),
+                        secondary: Text(currencySymbol(code), style: const TextStyle(fontSize: 18)),
+                        activeColor: AppColors.primary,
+                        controlAffinity: ListTileControlAffinity.trailing,
+                        onChanged: (v) {
+                          setSheetState(() {
+                            if (v == true) {
+                              selected.add(code);
+                            } else if (selected.length > 1) {
+                              selected.remove(code);
+                            }
+                          });
+                        },
+                      );
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: FilledButton(
+                    onPressed: () async {
+                      if (selected.isEmpty) return;
+                      try {
+                        await store.setAllowedCurrencyCodes(selected.toList()..sort());
+                        if (context.mounted) Navigator.pop(ctx);
+                      } catch (e) {
+                        messenger.showSnackBar(SnackBar(content: Text(e.toString()), backgroundColor: AppColors.danger));
+                      }
+                    },
+                    child: Text(context.tr('common.save')),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _currencyLabel(String code, FinanceStore store) {
+    final key = 'currency.${code.toLowerCase()}_name';
+    var name = context.tr(key);
+    if (name == key) {
+      final cur = store.currencies.where((c) {
+        final id = c['id']?.toString() ?? '';
+        return (currencyIdToCode[id] ?? c['symbol']?.toString() ?? '') == code;
+      }).firstOrNull;
+      name = cur?['name']?.toString() ?? '';
+    }
+    if (name.isEmpty || name == code) return code;
+    return '$code — $name';
+  }
   Widget _postOpAnalysisItem(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
@@ -391,7 +561,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final name = user?.name ?? context.tr('profile.demo_user');
     final email = user?.email ?? 'demo@easyfinance.ru';
     final regDate = user?.registeredAt != null ? formatDateLong(user!.registeredAt!.toIso8601String()) : '—';
-    final plan = user?.isPremium == true ? context.tr('profile.premium') : context.tr('profile.free');
+    final plan = context.tr(user?.tariffNameKey ?? 'profile.free');
     final syncLabel = user != null ? 'EasyFinance.ru' : context.tr('profile.local_data');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -573,6 +743,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         },
       ),
     );
-    pwdCtrl.dispose();
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      pwdCtrl.dispose();
+    });
   }
 }

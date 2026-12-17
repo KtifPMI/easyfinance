@@ -116,6 +116,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         email: email,
         login: login,
         password: password,
+        lang: context.locale.languageCode,
       );
       if (!mounted) return;
       store.clearAuthExpired();

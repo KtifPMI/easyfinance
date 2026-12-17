@@ -79,6 +79,7 @@ class FinanceStore extends ChangeNotifier with WidgetsBindingObserver {
   bool _demoActive = false;
   bool showKopeks = true;
   bool showKopeksInOps = true;
+  bool showKopeksInReports = true;
   bool _authExpired = false;
 
   /// Сервер сообщил, что аккаунт был удалён (login/name/mail зачищены при
@@ -119,11 +120,82 @@ class FinanceStore extends ChangeNotifier with WidgetsBindingObserver {
     _opsDirty = true;
   }
 
+  /// Collapses operations that represent the same record. The server may
+  /// return the same operation more than once (nested payloads), and a local
+  /// pending copy may coexist with its server twin after a timed-out POST.
+  /// Server-first callers rely on the first occurrence winning.
+  String _operationContentKey(Operation op) {
+    if (op.isPending) return '';
+    return [
+      op.type,
+      op.amount.toStringAsFixed(2),
+      op.date,
+      op.accountId,
+      op.toAccountId ?? '',
+      op.categoryId ?? '',
+      op.transferAmount?.toStringAsFixed(2) ?? '',
+      op.currency,
+      op.comment ?? '',
+      op.tags ?? '',
+    ].join('|');
+  }
+
+  List<Operation> _dedupOperations(Iterable<Operation> source) {
+    // Pending copies must survive a server refresh: they still need to be
+    // synced (especially queued deletes). Keep original order as a tiebreaker.
+    final indexed = source.toList().asMap().entries.toList();
+    indexed.sort((a, b) {
+      final pa = a.value.isPending ? 0 : 1;
+      final pb = b.value.isPending ? 0 : 1;
+      if (pa != pb) return pa.compareTo(pb);
+      return a.key.compareTo(b.key);
+    });
+
+    final result = <Operation>[];
+    final ids = <String>{};
+    final clients = <String>{};
+    final contents = <String>{};
+    for (final entry in indexed) {
+      final op = entry.value;
+      if (op.id.isNotEmpty && ids.contains(op.id)) continue;
+      final client = op.clientId;
+      if (client != null && client.isNotEmpty) {
+        if (clients.contains(client)) continue;
+        clients.add(client);
+      }
+      final contentKey = _operationContentKey(op);
+      if (contentKey.isNotEmpty) {
+        if (contents.contains(contentKey)) continue;
+        contents.add(contentKey);
+      }
+      if (op.id.isNotEmpty) ids.add(op.id);
+      result.add(op);
+    }
+    return result;
+  }
+
+  int _stableClientIdNumber(String value) {
+    final direct = int.tryParse(value);
+    if (direct != null) return direct;
+    var hash = 0x811c9dc5;
+    for (final unit in value.codeUnits) {
+      hash ^= unit;
+      hash = (hash * 0x01000193) & 0xffffffff;
+    }
+    return hash;
+  }
+
+  /// Idempotency key must stay the same when a queued operation is retried.
+  String _stableTransactKey(Operation op) {
+    final base = (op.clientId ?? op.id).trim();
+    return 'ef_${base.isEmpty ? "op_${op.date}" : base}';
+  }
+
   FinanceStore({required this.authService, required this.apiClient, PlannedPaymentStore? plannedPayments})
       : _plannedPayments = plannedPayments {
     apiClient.onAuthExpired = markAuthExpired;
     _plannedPayments?.currencyIdResolver = _currencyIdForPlanned;
-    bindFormatSettings(showKopeks, showKopeksInOps);
+    bindFormatSettings(showKopeks, showKopeksInOps, showKopeksInReports);
     _cacheReady = _loadFromCache();
     _templatesReady = _loadTemplates();
     _recPrefsReady = _loadRecPrefs();
@@ -197,7 +269,7 @@ class FinanceStore extends ChangeNotifier with WidgetsBindingObserver {
       } catch (_) {}
     }
     try {
-      _operations = await OperationsDb.getAll();
+      _operations = _dedupOperations(await OperationsDb.getAll());
       _opsDirty = true;
       if (_operations.isNotEmpty) _useMock = false;
     } catch (_) {}
@@ -323,11 +395,11 @@ Future<void> _saveCache() async {
         'budgetTip': h.budgetTip,
         'debtTip': h.debtTip,
         'incomeTip': h.incomeTip,
-        'finStateColor': h.finStateColor?.value,
-        'moneyColor': h.moneyColor?.value,
-        'budgetColor': h.budgetColor?.value,
-        'debtColor': h.debtColor?.value,
-        'incomeColor': h.incomeColor?.value,
+        'finStateColor': h.finStateColor?.toARGB32(),
+        'moneyColor': h.moneyColor?.toARGB32(),
+        'budgetColor': h.budgetColor?.toARGB32(),
+        'debtColor': h.debtColor?.toARGB32(),
+        'incomeColor': h.incomeColor?.toARGB32(),
       }));
     }
   }
@@ -496,7 +568,7 @@ Future<void> _saveCache() async {
   List<Account> get accounts => _accounts;
   List<Operation> get operations {
     if (_opsDirty || _cachedFilteredOps == null) {
-      _cachedFilteredOps = _operations.where((o) => !o.isDeleted).toList();
+      _cachedFilteredOps = _dedupOperations(_operations.where((o) => !o.isDeleted));
       _opsDirty = false;
     }
     return _cachedFilteredOps!;
@@ -509,6 +581,15 @@ Future<void> _saveCache() async {
   List<Tag> get tags => _tags;
   List<OperationTemplate> get templates => _templates;
   List<Map<String, dynamic>> get currencies => _currencies;
+
+  /// ISO-коды валют, разрешённых пользователю на сервере (users.get).
+  /// Fallback — валюты счетов и базовая, если сервер не прислал список.
+  List<String> get allowedCurrencyCodes {
+    final server = _currentUser?.currencyCodes ?? const <String>[];
+    if (server.isNotEmpty) return server;
+    final set = <String>{..._accounts.map((a) => a.currency), _currentUser?.currency ?? 'RUB', 'RUB'};
+    return set.toList()..sort();
+  }
   List<Map<String, dynamic>> get systemCategories => _systemCategories;
   BudgetInfo? get serverBudget => _serverBudget;
   Map<String, double> get rates => _rates;
@@ -533,6 +614,26 @@ Future<List<String>> _loadWatchedCurrencies() async {
     _watchedCurrencies = codes;
     await CurrencyPrefsService.save(codes, uid: authService.userId);
     _scheduleNotify();
+  }
+
+  /// Persists the user's currency list on the server and locally.
+  Future<void> setAllowedCurrencyCodes(List<String> codes) async {
+    if (codes.isEmpty) return;
+    final prev = _currentUser;
+    _currentUser = prev?.copyWith(currencyCodes: List<String>.from(codes));
+    _scheduleNotify();
+    try {
+      await authService.apiService.setUserCurrencies(
+        codes,
+        defaultCode: _currentUser?.currency,
+        currencies: _currencies,
+      );
+      await _saveCache();
+    } catch (e) {
+      _currentUser = prev;
+      _scheduleNotify();
+      rethrow;
+    }
   }
 
   String get displayCurrency => _displayCurrency;
@@ -572,7 +673,8 @@ Future<void> setDisplayCurrency(String code) async {
     final prefs = await SharedPreferences.getInstance();
     showKopeks = prefs.getBool('easyfinance_show_kopeks') ?? true;
     showKopeksInOps = prefs.getBool('easyfinance_show_kopeks_ops') ?? true;
-    bindFormatSettings(showKopeks, showKopeksInOps);
+    showKopeksInReports = prefs.getBool('easyfinance_show_kopeks_reports') ?? true;
+    bindFormatSettings(showKopeks, showKopeksInOps, showKopeksInReports);
   }
 
   void _scheduleNotify() {
@@ -603,6 +705,11 @@ Future<void> setDisplayCurrency(String code) async {
   String fmt(double amount, {String fromCurrency = 'RUB', String? date}) {
     final converted = CurrencyRateService.convert(amount, fromCurrency, _displayCurrency, _effectiveRates(date));
     return formatMoney(converted, currency: _displayCurrency);
+  }
+
+  String fmtReports(double amount, {String fromCurrency = 'RUB', String? date}) {
+    final converted = CurrencyRateService.convert(amount, fromCurrency, _displayCurrency, _effectiveRates(date));
+    return formatMoneyReports(converted, currency: _displayCurrency);
   }
 
   String fmtOps(double amount, {String fromCurrency = 'RUB', String? date}) {
@@ -936,15 +1043,12 @@ Future<void> setDisplayCurrency(String code) async {
           return d != null && d.isBefore(from3m);
         }).toList();
         _opsLoadedFrom = from3m;
-        _operations = [...ops, ...older];
+        final inWindowPending = pendingOps.where((p) {
+          final pd = DateTime.tryParse(p.date);
+          return pd != null && !pd.isBefore(from3m);
+        }).toList();
+        _operations = _dedupOperations([...ops, ...older, ...inWindowPending]);
         _opsDirty = true;
-        final knownIds = _operations.map((o) => o.id).toSet();
-        for (final p in pendingOps) {
-          if (!knownIds.contains(p.id)) {
-            final pd = DateTime.tryParse(p.date);
-            if (pd != null && !pd.isBefore(from3m)) _operations.insert(0, p);
-          }
-        }
         debugPrint('Operations loaded: ${_operations.length} (server ${ops.length} + older ${older.length} + pending in window)');
         return ops;
       }).catchError((e) {
@@ -1086,16 +1190,21 @@ Future<void> setDisplayCurrency(String code) async {
       final fromStr = _iso8601Date(from);
       final toStr = _iso8601Date(to);
       final serverOps = await api.getOperations(from: fromStr, to: toStr);
-      final existingIds = _operations.map((o) => o.id).toSet();
-      final newOps = serverOps.where((o) => !existingIds.contains(o.id)).toList();
+      final known = _dedupOperations(_operations);
+      final existingIds = known.map((o) => o.id).toSet();
+      final existingClients = known.where((o) => o.clientId != null).map((o) => o.clientId!).toSet();
+      final candidates = <Operation>[...serverOps];
       for (final p in pendingOps) {
-        if (!existingIds.contains(p.id)) {
-          final pd = DateTime.tryParse(p.date);
-          if (pd != null && !pd.isBefore(from) && !pd.isAfter(to)) newOps.add(p);
-        }
+        final pd = DateTime.tryParse(p.date);
+        if (pd != null && !pd.isBefore(from) && !pd.isAfter(to)) candidates.add(p);
       }
+      final newOps = _dedupOperations(candidates).where((o) {
+        if (o.id.isNotEmpty && existingIds.contains(o.id)) return false;
+        if (o.clientId != null && existingClients.contains(o.clientId)) return false;
+        return true;
+      }).toList();
       if (newOps.isNotEmpty) {
-        _operations.addAll(newOps);
+        _operations = _dedupOperations([...known, ...newOps]);
         _refreshDerivedData();
         await _saveCache();
         _scheduleNotify();
@@ -1117,8 +1226,8 @@ Future<void> setDisplayCurrency(String code) async {
       final allOps = await api.getOperations();
       await Future<void>.delayed(const Duration(milliseconds: 50));
       final serverIds = allOps.map((o) => o.id).toSet();
-      final localOnly = _operations.where((o) => !serverIds.contains(o.id) && !o.isDeleted).toList();
-      _operations = [...allOps, ...localOnly];
+      final localOnly = _operations.where((o) => !serverIds.contains(o.id) && (o.isPending || !o.isDeleted)).toList();
+      _operations = _dedupOperations([...allOps, ...localOnly]);
       _allOperationsLoaded = true;
       _refreshDerivedData();
       await _saveCache();
@@ -1604,7 +1713,7 @@ String fmt(double v) => formatMoneyWhole(
     final amount = op.type == 'income' ? op.amount : -op.amount;
     final transferAmt = op.transferAmount ?? op.amount;
     final stableClientId = op.clientId ?? op.id;
-    final clientIdNum = int.tryParse(stableClientId) ?? stableClientId.hashCode.abs();
+    final clientIdNum = _stableClientIdNumber(stableClientId);
     return {
       if (existingId != null) 'id': existingId,
       'type': _typeToApi(op.type),
@@ -1633,7 +1742,9 @@ String fmt(double v) => formatMoneyWhole(
     _error = null;
     // Лимит в 1000 операций распространяется только на бесплатный тариф.
     // У пользователей с активным платным тарифом (isPremium) этого ограничения нет.
-    final isFreeUser = _currentUser == null || !_currentUser!.isPremium;
+    // Limit only for confirmed free users. If profile is not loaded (null),
+    // don't block locally (avoids false block for paid users with stale cache).
+    final isFreeUser = _currentUser != null && !_currentUser!.isPremium;
     if (isFreeUser && _operations.length >= 1000) {
       _error = 'LIMIT';
       _scheduleNotify();
@@ -1645,7 +1756,10 @@ String fmt(double v) => formatMoneyWhole(
       try {
         final now = DateTime.now();
         final payload = _buildOperationPayload(op, createdAt: formatApiDateTime(now), updatedAt: formatApiDateTime(now));
-        final response = await authService.apiService.addOperation({'operations': [payload]});
+        final response = await authService.apiService.addOperation(
+          {'operations': [payload]},
+          transactKey: _stableTransactKey(op),
+        );
         final serverOperations = response['operations'] as List<dynamic>?;
         final serverId = serverOperations?.isNotEmpty == true
             ? (serverOperations!.first as Map<String, dynamic>)['id']?.toString()
@@ -1671,7 +1785,12 @@ String fmt(double v) => formatMoneyWhole(
       op = op.copyWith(isPending: true, clientId: clientId);
     }
     op = op.copyWith(updatedAt: formatApiDateTime());
-    _operations.insert(0, op);
+    final existingIdx = _operations.indexWhere((o) => o.clientId != null && o.clientId == op.clientId);
+    if (existingIdx >= 0) {
+      _operations[existingIdx] = op;
+    } else {
+      _operations.insert(0, op);
+    }
     _invalidateOpCaches();
     _changedOpIds.add(op.id);
     if (!op.isPending) _applyOpDeltaToAccounts(op, sign: 1);
@@ -1709,17 +1828,18 @@ String fmt(double v) => formatMoneyWhole(
     if (!authService.isAuthenticated) return;
     final pending = _operations.where((op) => op.isPending).toList();
     try {
-      _operations = await authService.apiService.getOperations();
+      final serverOps = await authService.apiService.getOperations();
+      _operations = _dedupOperations([...serverOps, ...pending]);
       _opsDirty = true;
     } on ApiException catch (e) {
       _error = e.message;
     } catch (e) {
       _error ??= 'Ошибка загрузки операций: $e';
     }
-    final serverIds = _operations.map((o) => o.id).toSet();
-    for (final p in pending) {
-      if (!serverIds.contains(p.id)) _operations.insert(0, p);
-    }
+    // Always re-add pending operations after a refresh. A queued delete has
+    // the same server id as the row returned by operations.get; filtering it
+    // out here would silently lose the delete.
+    _operations = _dedupOperations([..._operations, ...pending]);
     _refreshDerivedData();
     _scheduleNotify();
   }
@@ -1731,35 +1851,62 @@ String fmt(double v) => formatMoneyWhole(
     for (final op in pending) {
       try {
         final withClient = op.copyWith(clientId: op.clientId ?? op.id);
-        final now = DateTime.now();
+        final now = formatApiDateTime(DateTime.now());
         final isDel = op.isDeleted;
-        final payload = _buildOperationPayload(
-          withClient,
-          createdAt: formatApiDateTime(now),
-          updatedAt: formatApiDateTime(now),
-          deletedAt: isDel ? formatApiDateTime(now) : null,
-        );
-        final response = await authService.apiService.addOperation({'operations': [payload]});
-        final serverOperations = response['operations'] as List<dynamic>?;
-        final serverId = serverOperations?.isNotEmpty == true
-            ? (serverOperations!.first as Map<String, dynamic>)['id']?.toString()
-            : null;
-        final idx = _operations.indexWhere((o) => o.id == op.id);
-        if (idx >= 0) {
-          if (isDel) {
-            _operations.removeAt(idx);
-            _opsDirty = true;
-          } else if (serverId != null && serverId.isNotEmpty) {
+        // An operation that already has a server id must be updated/deleted
+        // with operations.set. Re-POSTing it creates a real duplicate row.
+        final hasServerId = op.clientId == null || op.clientId != op.id;
+        final idx = _operations.indexWhere((o) =>
+          o.id == op.id || (o.clientId != null && o.clientId == withClient.clientId));
+
+        if (hasServerId) {
+          final payload = _buildOperationPayload(
+            withClient,
+            existingId: op.id,
+            createdAt: now,
+            updatedAt: now,
+            deletedAt: isDel ? now : null,
+          );
+          await authService.apiService.setOperation(
+            {'operations': [payload]},
+            operationId: op.id,
+            transactKey: _stableTransactKey(op),
+          );
+          if (idx >= 0) {
+            if (isDel) {
+              _operations.removeAt(idx);
+              _deletedOpIds.add(op.id);
+            } else {
+              _operations[idx] = _operations[idx].copyWith(isPending: false, updatedAt: now);
+            }
+          }
+        } else {
+          final payload = _buildOperationPayload(withClient, createdAt: now, updatedAt: now);
+          final response = await authService.apiService.addOperation(
+            {'operations': [payload]},
+            transactKey: _stableTransactKey(op),
+          );
+          final serverOperations = response['operations'] as List<dynamic>?;
+          final serverId = serverOperations?.isNotEmpty == true
+              ? (serverOperations!.first as Map<String, dynamic>)['id']?.toString()
+              : null;
+          if (idx >= 0 && serverId != null && serverId.isNotEmpty) {
             _applyOpDeltaToAccounts(_operations[idx], sign: 1);
             _operations[idx] = _operations[idx].copyWith(id: serverId, isPending: false, clientId: withClient.clientId);
+          } else if (isDel && idx >= 0) {
+            _operations.removeAt(idx);
+            _deletedOpIds.add(op.id);
           }
         }
+        _operations = _dedupOperations(_operations);
+        _opsDirty = true;
       } catch (e) {
         debugPrint('Sync pending op ${op.id} failed: $e');
       }
     }
     _refreshDerivedData();
     _scheduleNotify();
+    await _saveCache();
   }
 
   bool _isNetworkError(ApiException e) {
@@ -1834,6 +1981,7 @@ String fmt(double v) => formatMoneyWhole(
       _operations.removeAt(opIdx);
       _deletedOpIds.add(id);
       _refreshDerivedData();
+      await _saveCache();
       _scheduleNotify();
       return;
     }
@@ -1844,7 +1992,7 @@ String fmt(double v) => formatMoneyWhole(
         await authService.apiService.setOperation({'operations': [payload]}, operationId: op.id);
       } on ApiException catch (e) {
         if (_isNetworkError(e)) {
-          _queuePendingDelete(op, opIdx);
+          await _queuePendingDelete(op, opIdx);
           return;
         }
         _error = e.message; notifyListeners();
@@ -1852,7 +2000,7 @@ String fmt(double v) => formatMoneyWhole(
       } catch (e) {
         final msg = e.toString().toLowerCase();
         if (msg.contains('socket') || msg.contains('host') || msg.contains('network') || msg.contains('connection')) {
-          _queuePendingDelete(op, opIdx);
+          await _queuePendingDelete(op, opIdx);
           return;
         }
         _error = 'Ошибка удаления: $e'; notifyListeners();
@@ -1870,19 +2018,23 @@ String fmt(double v) => formatMoneyWhole(
     unawaited(fetchTachometers());
   }
 
-  void _queuePendingDelete(Operation op, int idx) {
+  Future<void> _queuePendingDelete(Operation op, int idx) async {
     final now = formatApiDateTime();
     _applyOpDeltaToAccounts(op, sign: -1);
     _operations[idx] = op.copyWith(isPending: true, isDeleted: true, updatedAt: now);
 
+    _changedOpIds.add(op.id);
+    _invalidateOpCaches();
     _refreshDerivedData();
-    _saveCache();
+    await _saveCache();
     _scheduleNotify();
   }
 
   Future<void> refundOperation(Operation op) async {
+    final clientId = DateTime.now().microsecondsSinceEpoch.toString();
     final refundOp = Operation(
-      id: '',
+      id: clientId,
+      clientId: clientId,
       type: 'income',
       amount: op.amount,
       currency: op.currency,
@@ -1896,7 +2048,7 @@ String fmt(double v) => formatMoneyWhole(
     await addOperation(refundOp);
   }
 
-   Future<void> addAccount(Account account, {String state = '0'}) async {
+   Future<String?> addAccount(Account account, {String state = '0'}) async {
     _error = null;
     final withCode = account.copyWith(currency: currencyIdToCode[account.currencyId] ?? account.currency);
     Account toAdd = withCode;
@@ -1928,7 +2080,7 @@ String fmt(double v) => formatMoneyWhole(
             _refreshDerivedData();
             await _saveCache();
             _scheduleNotify();
-            return;
+            return serverId;
           }
         }
         throw ApiException('Сервер не вернул ID счёта', 'MISSING_ACCOUNT_ID');
@@ -1937,7 +2089,7 @@ String fmt(double v) => formatMoneyWhole(
           toAdd = withCode.copyWith(isPending: true);
         } else {
           _error = e.message; notifyListeners();
-          return;
+          return null;
         }
       } catch (e) {
         toAdd = account.copyWith(isPending: true);
@@ -1950,6 +2102,7 @@ String fmt(double v) => formatMoneyWhole(
     _refreshDerivedData();
     await _saveCache();
     _scheduleNotify();
+    return toAdd.id;
   }
 
   Future<void> updateAccount(Account account, {String state = '0'}) async {
@@ -2435,44 +2588,6 @@ String fmt(double v) => formatMoneyWhole(
     return _effectiveRates(dateKey);
   }
 
-  void _recalcAccountBalances() {
-    if (!_allOperationsLoaded) return;
-    final balances = <String, double>{};
-    for (final a in _accounts) {
-      balances[a.id] = a.initBalance;
-    }
-    for (final op in _operations) {
-      if (op.isDeleted) continue;
-      if (op.type == 'expense') {
-        balances[op.accountId] = (balances[op.accountId] ?? 0) - op.amount;
-      } else if (op.type == 'income') {
-        balances[op.accountId] = (balances[op.accountId] ?? 0) + op.amount;
-      } else if (op.type == 'transfer') {
-        balances[op.accountId] = (balances[op.accountId] ?? 0) - op.amount;
-        final toId = op.toAccountId;
-        if (toId != null) {
-          final dstCurrency = _accountById[toId]?.currency;
-          final srcCurrency = _accountById[op.accountId]?.currency;
-          if (op.transferAmount != null && op.transferAmount! > 0) {
-            balances[toId] = (balances[toId] ?? 0) + op.transferAmount!;
-          } else if (dstCurrency != null && srcCurrency != null && srcCurrency != dstCurrency) {
-            final converted = CurrencyRateService.convert(op.amount, srcCurrency, dstCurrency, _ratesForOp(op));
-            balances[toId] = (balances[toId] ?? 0) + converted;
-          } else {
-            balances[toId] = (balances[toId] ?? 0) + op.amount;
-          }
-        }
-      }
-    }
-    for (var i = 0; i < _accounts.length; i++) {
-      final a = _accounts[i];
-      final balance = balances[a.id] ?? a.initBalance;
-      if ((balance - a.balance).abs() > 0.01) {
-        _accounts[i] = a.copyWith(balance: balance);
-      }
-    }
-    _recalcCachedTotals();
-  }
 
   void _recalcCachedTotals() {
     _cachedTotalBalance = _accounts
@@ -2508,7 +2623,6 @@ String fmt(double v) => formatMoneyWhole(
       categoryId: op.categoryId!,
       limit: 0,
     ));
-    _error = null;
   }
 
   String _iso8601Date(DateTime dt) {

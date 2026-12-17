@@ -69,6 +69,7 @@ void main() async {
   final prefs = await SharedPreferences.getInstance();
   showKopeks = prefs.getBool('easyfinance_show_kopeks') ?? true;
   showKopeksInOps = prefs.getBool('easyfinance_show_kopeks_ops') ?? true;
+  showKopeksInReports = prefs.getBool('easyfinance_show_kopeks_reports') ?? true;
 
   runApp(
     MultiProvider(

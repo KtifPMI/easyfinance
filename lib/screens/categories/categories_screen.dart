@@ -377,6 +377,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                   AppInput(label: context.tr('categories.name'), controller: nameCtrl),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: type,
                     decoration: _ddDecoration(context, context.tr('categories.type')),
                     items: [
@@ -394,6 +395,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String?>(
+                    isExpanded: true,
                     initialValue: parentId,
                     decoration: _ddDecoration(context, context.tr('categories.parent')),
                     items: [
@@ -511,6 +513,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                   AppInput(label: context.tr('categories.name'), controller: nameCtrl),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: type,
                     decoration: _ddDecoration(context, context.tr('categories.type')),
                     items: [
@@ -525,6 +528,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String?>(
+                    isExpanded: true,
                     initialValue: parentId,
                     decoration: _ddDecoration(context, context.tr('categories.parent')),
                     items: [

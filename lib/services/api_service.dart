@@ -3,6 +3,7 @@ import '../models/account.dart';
 import '../models/operation.dart';
 import '../models/category.dart' as cat;
 import '../models/user.dart';
+import '../utils/currency_utils.dart';
 import '../models/tag.dart';
 import '../models/operation_template.dart';
 import 'api_client.dart';
@@ -13,8 +14,8 @@ class ApiService {
 
   String _transactKey() => DateTime.now().microsecondsSinceEpoch.toString();
 
-  Map<String, String> _writeParams([Map<String, String>? extra]) {
-    final params = <String, String>{'transact_key': _transactKey()};
+  Map<String, String> _writeParams([Map<String, String>? extra, String? transactKey]) {
+    final params = <String, String>{'transact_key': transactKey ?? _transactKey()};
     if (extra != null) params.addAll(extra);
     return params;
   }
@@ -29,25 +30,36 @@ class ApiService {
   }
 
   Future<List<Operation>> getOperations({String? from, String? to}) async {
-    final params = <String, String>{};
-    if (from != null) params['from'] = from;
-    if (to != null) params['to'] = to;
-    if (from != null || to != null) params['interval_field'] = 'date';
+    // ВАЖНО: серверный operations.get игнорирует/ломает фильтр `from`
+    // (возвращает 0 операций при любом формате даты). Поэтому НЕ шлём
+    // from/to — грузим всю историю, иначе приложение показывает пустой список.
+    // Intentionally not sending from/to to operations.get (server may return 0).
     // "Whole history" (no from/to) is a heavy query: the server walks every
     // operation of the user and often needs more than the default 10s.
-    final heavy = from == null && to == null;
+    // from/to are intentionally not sent: every call loads the whole history.
+    // Use the long timeout for all of them.
     final json = await _client.get(
       'operations.get',
-      params: params.isEmpty ? null : params,
-      timeout: heavy ? const Duration(seconds: 90) : null,
+      params: null,
+      timeout: const Duration(seconds: 90),
     );
     final result = <Operation>[];
+    final seenIds = <String>{};
+    final seenClients = <String>{};
 
     void extractOps(dynamic node) {
       if (node is List) {
         for (final item in node) {
           if (item is Map && item.containsKey('id') && item.containsKey('date')) {
-            result.add(Operation.fromJson(item.cast<String, dynamic>()));
+            final op = Operation.fromJson(item.cast<String, dynamic>());
+            if (op.id.isNotEmpty && seenIds.contains(op.id)) continue;
+            final client = op.clientId;
+            if (client != null && client.isNotEmpty) {
+              if (seenClients.contains(client)) continue;
+              seenClients.add(client);
+            }
+            if (op.id.isNotEmpty) seenIds.add(op.id);
+            result.add(op);
           }
         }
       } else if (node is Map) {
@@ -96,6 +108,28 @@ class ApiService {
     await _client.post('users.delete', params: _writeParams(), body: {
       'request': {'request_data': {'password': password}},
     });
+  }
+
+  /// Saves account-wide user currency list via master.set.
+  Future<void> setUserCurrencies(List<String> codes, {String? defaultCode, List<Map<String, dynamic>>? currencies}) async {
+    String idFor(String code) {
+      final fromApi = currencies?.where((c) {
+            final id = c['id']?.toString() ?? '';
+            final apiCode = currencyIdToCode[id] ?? c['symbol']?.toString() ?? '';
+            return apiCode == code;
+          }).firstOrNull?['id']?.toString();
+      return fromApi ?? currencyCodeToId[code] ?? code;
+    }
+    final ids = codes.map(idFor).toList();
+    final payload = <String, dynamic>{
+      'currency_list': ids,
+      'replace_currency_list': true,
+    };
+    if (defaultCode != null) payload['currency_default'] = idFor(defaultCode);
+    await _client.post(
+      'master.set',
+      body: {'request': {'request_data': payload}},
+    );
   }
 
   Future<List<Tag>> getTags() async {
@@ -171,13 +205,21 @@ class ApiService {
     await _client.post('accounts.set', params: _writeParams({'account_id': accountId}), body: {'request': {'request_data': body}});
   }
 
-  Future<Map<String, dynamic>> addOperation(Map<String, dynamic> body) async {
-    final json = await _client.post('operations.post', params: _writeParams({'options': 'client'}), body: {'request': {'request_data': body}});
+  Future<Map<String, dynamic>> addOperation(Map<String, dynamic> body, {String? transactKey}) async {
+    final json = await _client.post(
+      'operations.post',
+      params: _writeParams({'options': 'client'}, transactKey),
+      body: {'request': {'request_data': body}},
+    );
     return json;
   }
 
-  Future<void> setOperation(Map<String, dynamic> body, {String? operationId}) async {
-    await _client.post('operations.set', params: _writeParams(operationId != null ? {'operation_id': operationId} : null), body: {'request': {'request_data': body}});
+  Future<void> setOperation(Map<String, dynamic> body, {String? operationId, String? transactKey}) async {
+    await _client.post(
+      'operations.set',
+      params: _writeParams(operationId != null ? {'operation_id': operationId} : null, transactKey),
+      body: {'request': {'request_data': body}},
+    );
   }
 
   Future<List<Map<String, dynamic>>> getGoals() async {

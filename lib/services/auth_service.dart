@@ -192,12 +192,14 @@ class AuthService {
     required String password,
     required String name,
     required String email,
+    String? lang,
   }) async {
     await _apiClient.register(
       login: login,
       password: password,
       name: name,
       email: email,
+      lang: lang,
     );
     return loginWithPassword(login: login, password: password);
   }

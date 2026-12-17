@@ -295,7 +295,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildRatesSection(BuildContext context, FinanceStore store) {
     final base = store.displayCurrency;
-    final codes = store.watchedCurrencies.where((c) => c != 'RUB' && c != base && store.rates.containsKey(c)).toList();
+    final allowed = store.allowedCurrencyCodes.toSet();
+    final codes = allowed.where((c) => c != 'RUB' && c != base && store.rates.containsKey(c)).toList();
+    if (base != 'RUB' && allowed.contains('RUB')) codes.insert(0, 'RUB');
     if (base != 'RUB') codes.insert(0, 'RUB');
     if (codes.isEmpty || store.rates.isEmpty) {
       if (store.ratesUpdatedAt != null) return const SizedBox.shrink();
@@ -368,7 +370,7 @@ class _HomeScreenState extends State<HomeScreen> {
   String _rateText(double value) => value <= 0 ? '—' : value.toStringAsFixed(2);
 
   Widget _currencyDropdown(BuildContext context, FinanceStore store) {
-    final codes = store.watchedCurrencies.where((c) => store.rates.containsKey(c)).toList();
+    final codes = store.allowedCurrencyCodes.where((c) => store.rates.containsKey(c)).toList();
     if (codes.length < 2) return const SizedBox.shrink();
     return GestureDetector(
       onTap: () => _showCurrencySwitcher(context, store, codes),

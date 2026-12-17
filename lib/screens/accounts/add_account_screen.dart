@@ -50,6 +50,15 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     if (_isEditing && !_loaded) {
       _loaded = true;
       final store = context.read<FinanceStore>();
+      final allowed = store.allowedCurrencyCodes;
+      if (!_isEditing && allowed.isNotEmpty) {
+        final firstCode = allowed.first;
+        final found = store.currencies.where((c) {
+          final id = c['id']?.toString() ?? '';
+          return (currencyIdToCode[id] ?? c['symbol']?.toString() ?? '') == firstCode;
+        }).firstOrNull;
+        _currencyId = found?['id']?.toString() ?? currencyCodeToId[firstCode] ?? firstCode;
+      }
       final acc = store.accounts.where((a) => a.id == widget.accountId).firstOrNull;
       if (acc != null) {
         _nameCtrl.text = acc.name;
@@ -161,13 +170,14 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
           : null,
     );
 
+    String? savedId = account.id;
     if (_isEditing) {
       await store.updateAccount(account, state: _state.toString());
     } else {
-      await store.addAccount(account, state: _state.toString());
+      savedId = await store.addAccount(account, state: _state.toString()) ?? account.id;
     }
     if (store.error == null) {
-      store.updateAccountFavorite(account.id, _isFavorite);
+      store.updateAccountFavorite(savedId, _isFavorite);
     }
     if (!mounted) return;
     if (store.error != null) {
@@ -176,7 +186,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
       );
       return;
     }
-    Navigator.pop(context);
+    Navigator.pop(context, _isEditing ? widget.accountId : savedId);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -225,14 +235,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<FinanceStore>();
-    final currencies = store.currencies;
-    final currencyItems = currencies.isNotEmpty
-        ? currencies.map((c) => DropdownMenuItem(
-            value: c['id']?.toString() ?? '1',
-            child: Text('${c['code'] ?? c['name'] ?? 'RUB'}'),
-          )).toList()
-        : _defaultCurrencyItems();
-
+    
     return ScreenScaffold(
       title: _isEditing ? context.tr('accounts.edit') : context.tr('accounts.new'),
       child: ListView(
@@ -451,7 +454,18 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   }
 
   void _pickCurrency(BuildContext context, FinanceStore store) {
-    final currencies = store.currencies;
+    final allowed = store.allowedCurrencyCodes.toSet();
+    final currencies = store.currencies.where((c) {
+      final id = c['id']?.toString() ?? '';
+      final code = currencyIdToCode[id] ?? c['symbol']?.toString() ?? '';
+      return allowed.contains(code);
+    }).toList();
+    // Include a currency of the account being edited even if not in the list.
+    final currentCode = currencyIdToCode[_currencyId] ?? store.currencies.where((c) => c['id']?.toString() == _currencyId).map((c) => c['symbol']?.toString() ?? '').firstOrNull ?? '';
+    if (currentCode.isNotEmpty && !currencies.any((c) => (currencyIdToCode[c['id']?.toString()] ?? c['symbol']?.toString() ?? '') == currentCode)) {
+      final current = store.currencies.where((c) => c['id']?.toString() == _currencyId).toList();
+      currencies.addAll(current);
+    }
     String search = '';
     showModalBottomSheet(
       context: context,
@@ -523,10 +537,6 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
     );
   }
 
-  List<DropdownMenuItem<String>> _defaultCurrencyItems() {
-    const codes = {'1': 'RUB', '2': 'USD', '3': 'EUR', '4': 'GBP', '5': 'CHF', '6': 'CNY', '7': 'JPY', '8': 'BYN', '9': 'UAH', '10': 'KZT', '11': 'PLN', '12': 'CZK', '13': 'SEK', '14': 'NOK'};
-    return codes.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList();
-  }
 
   void _delete(BuildContext context) {
     showDialog(

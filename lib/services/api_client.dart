@@ -266,6 +266,7 @@ class ApiClient {
     required String password,
     required String name,
     required String email,
+    String? lang,
   }) async {
     final uri = Uri.parse(
         '${EasyApiCredentials.registerUrl}?app_id=${EasyApiCredentials.appId}&app_pass=${EasyApiCredentials.appPass}');
@@ -281,6 +282,7 @@ class ApiClient {
     <name>${_xmlEscape(name.trim())}</name>
     <user_mail>${_xmlEscape(email.trim())}</user_mail>
     <password>${_xmlEscape(password)}</password>
+    <lang>${_xmlEscape(lang ?? 'ru')}</lang>
   </user>
 </request>
 ''';
