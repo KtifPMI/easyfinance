@@ -3,6 +3,7 @@ import 'package:easy_localization/easy_localization.dart';
 import '../../components/common/app_card.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../models/operation.dart';
+import '../../business/business_mode.dart';
 import '../../theme/theme.dart';
 import '../../utils/format.dart';
 import '../../utils/translate_category.dart';
@@ -31,12 +32,17 @@ class OperationDetailScreen extends StatelessWidget {
 
         return ScreenScaffold(
           title: context.tr('operations.title_detail'),
+          scrollable: false,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _amountCard(context, op, store, cat),
               const SizedBox(height: 10),
               _detailCard(context, op, store, acc, toAcc),
+              if (op.dimensions != null) ...[
+                const SizedBox(height: 10),
+                _dimensionsCard(context, op),
+              ],
               if (op.comment != null && op.comment!.isNotEmpty) ...[
                 const SizedBox(height: 10),
                 _commentCard(context, op),
@@ -122,6 +128,62 @@ class OperationDetailScreen extends StatelessWidget {
     );
   }
 
+  Widget _dimensionsCard(BuildContext context, Operation op) {
+    final dims = op.dimensions!;
+    final project = dims.projectName;
+    final contractor = dims.contractorName;
+    if (project == null && contractor == null) return const SizedBox.shrink();
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(context.tr('operations.dimensions'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context))),
+            const SizedBox(height: 10),
+            if (project != null) _dimensionRow(context, context.tr('operations.project'), project),
+            if (contractor != null) _dimensionRow(context, context.tr('operations.contractor'), contractor),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                if (project != null)
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => Navigator.pushNamed(context, '/operations', arguments: {'tagName': project}),
+                      icon: const Icon(Icons.filter_list, size: 16),
+                      label: Text(context.tr('operations.show_by_project'), textAlign: TextAlign.center),
+                    ),
+                  ),
+                if (contractor != null)
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () => Navigator.pushNamed(context, '/operations', arguments: {'tagName': contractor}),
+                      icon: const Icon(Icons.filter_list, size: 16),
+                      label: Text(context.tr('operations.show_by_contractor'), textAlign: TextAlign.center),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dimensionRow(BuildContext context, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 110, child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context)))),
+          Expanded(child: Text(value, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
+        ],
+      ),
+    );
+  }
+
   Widget _commentCard(BuildContext context, Operation op) {
     return AppCard(
       child: Padding(
@@ -168,6 +230,8 @@ class OperationDetailScreen extends StatelessWidget {
   }
 
   Widget _bottomActions(BuildContext context, FinanceStore store, Operation op) {
+    final isMultiUser = context.watch<BusinessMode>().isMultiUser;
+    final canDelete = !(isMultiUser && op.multiId != (store.currentUser?.multiId ?? 0));
     return Padding(
       padding: const EdgeInsets.only(bottom: 16, top: 8),
       child: Row(
@@ -183,11 +247,12 @@ class OperationDetailScreen extends StatelessWidget {
             tooltip: context.tr('operations.edit'),
             onPressed: () => Navigator.pushNamed(context, '/add-operation', arguments: {'type': op.type, 'operationId': op.id}),
           ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline, size: 24),
-            tooltip: context.tr('operations.delete'),
-            onPressed: () => _confirmDelete(context, store, op),
-          ),
+          if (canDelete)
+            IconButton(
+              icon: const Icon(Icons.delete_outline, size: 24),
+              tooltip: context.tr('operations.delete'),
+              onPressed: () => _confirmDelete(context, store, op),
+            ),
         ],
       ),
     );

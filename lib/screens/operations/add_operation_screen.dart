@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../accounts/add_account_screen.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../components/common/app_button.dart';
 import '../../components/common/calculator_input.dart';
 import '../../components/common/grouped_picker_sheet.dart';
+import '../../components/common/category_create_sheet.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../utils/translate_category.dart';
 import '../../utils/category_icons.dart';
@@ -11,11 +13,13 @@ import '../../utils/format.dart';
 import '../../theme/theme.dart';
 import 'package:provider/provider.dart';
 import '../../store/finance_store.dart';
-import '../../models/account.dart';
 import '../../models/operation.dart';
 import '../../models/operation_template.dart';
 import '../../services/currency_rate_service.dart';
-import '../../services/review_service.dart';
+import '../../business/business_mode.dart';
+import '../../business/data/dimensions_repository.dart';
+import '../../business/models/dimension.dart';
+import '../../business/dimension_editor.dart';
 import '../../utils/calc.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -43,6 +47,13 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
   bool _commentExpanded = false;
   bool _saving = false;
   final List<String> _selectedTags = [];
+
+  // Разрезы операции (ТЗ 5.4.1: один контрагент + один проект).
+  int? _contractorId;
+  int? _projectId;
+  List<Dimension> _contractorOptions = const [];
+  List<Dimension> _projectOptions = const [];
+
   final _categoryKey = GlobalKey();
 
   bool get _isEditing => widget.operationId != null;
@@ -54,6 +65,41 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
     super.initState();
     if (widget.type != null) _type = widget.type!;
     _selectedDT = _parseInitialDate();
+    // Загружаем только в бизнес-режиме: в личном лишнего запроса нет.
+    if (mounted && context.read<BusinessMode>().enabled) {
+      _loadDimensions();
+    }
+  }
+
+  Future<void> _loadDimensions() async {
+    final repo = context.read<DimensionsRepository>();
+    try {
+      // Часто/недавно используемые значения первыми (ТЗ 5.4.9).
+      final contractors = await repo.recent(type: DimensionType.contractor, limit: 50);
+      final projects = await repo.recent(type: DimensionType.project, limit: 50);
+      if (!mounted) return;
+      setState(() {
+        _contractorOptions = contractors;
+        _projectOptions = projects;
+        // При редактировании подставляем ранее сохранённый выбор, если он есть.
+        if (_isEditing) {
+          final existing = context.read<FinanceStore>().operations
+              .where((o) => o.id == widget.operationId)
+              .firstOrNull;
+          final dims = existing?.dimensions;
+          if (dims != null) {
+            _contractorId = dims.contractorId;
+            _projectId = dims.projectId;
+          }
+        }
+      });
+    } on DimensionsException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr(dimensionErrorKey(e.code)))),
+        );
+      }
+    }
   }
 
   DateTime _parseInitialDate() {
@@ -202,10 +248,24 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
   }
 
   String _combinedTags() {
-    return {
+    final tags = <String>{
       ..._selectedTags,
       ..._tagsCtrl.text.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty),
-    }.join(', ');
+    };
+    // Сайт пересоздаёт tags_relations из operation.tags при каждом save().
+    // Поэтому имена выбранных разрезов обязательно должны быть в строке tags —
+    // иначе правка операции на сайте/импорт молча удалит привязку.
+    if (context.read<BusinessMode>().enabled) {
+      final contractor = _contractorOptions
+          .where((d) => d.id == _contractorId)
+          .firstOrNull?.name;
+      final project = _projectOptions
+          .where((d) => d.id == _projectId)
+          .firstOrNull?.name;
+      if (contractor != null && contractor.isNotEmpty) tags.add(contractor);
+      if (project != null && project.isNotEmpty) tags.add(project);
+    }
+    return tags.join(',');
   }
 
   Future<void> _save() async {
@@ -220,7 +280,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
       final catId = _type != 'transfer' ? (_categoryId ?? store.categories.where((c) => c.type == _type).firstOrNull?.id) : null;
       if (_type != 'transfer' && catId == null) return;
 
-      final accountId = _accountId ?? (store.accounts.where((a) => !a.isArchived).firstOrNull ?? store.accounts.first).id;
+      final accountId = _accountId ?? store.accounts.first.id;
       final toAccountId = _type == 'transfer' ? _toAccountId : null;
       double? transferAmount;
       if (_type == 'transfer' && toAccountId != null) {
@@ -243,6 +303,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
         comment: _commentCtrl.text.isNotEmpty ? _commentCtrl.text : null,
         tags: _combinedTags().isNotEmpty ? _combinedTags() : null,
         clientId: clientId,
+        currency: store.getAccount(accountId)?.currency ?? 'USD',
       );
 
       if (_isEditing) {
@@ -259,38 +320,51 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
         }
         return;
       }
+
+      // Разнесение — только после того, как операция реально существует
+      // на сервере. Иначе operation_notexist (§8.7 инструкции).
+      if (context.read<BusinessMode>().enabled) {
+        // addOperation уже подставил серверный id в ту же операцию с clientId.
+        // Не требуем !isPending: при сохранении через API флаг снят, но гонка
+        // синхронизации может вернуть true — всё равно id уже серверный.
+        final saved = store.operations
+            .where((o) => (op.clientId != null && o.clientId == op.clientId) || o.id == op.id)
+            .firstOrNull;
+        final serverId = int.tryParse(saved?.id ?? '');
+        if (serverId != null && (_contractorId != null || _projectId != null)) {
+          try {
+            await context.read<DimensionsRepository>().setForOperation(
+                  operationId: serverId,
+                  contractorId: _contractorId,
+                  projectId: _projectId,
+                );
+          } on DimensionsException {
+            // Операция сохранена, разнесение не удалось — не роняем сохранение.
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                content: Text('${context.tr('business.saved_without_link')} · ${context.tr('business.link_failed')}'),
+                backgroundColor: AppColors.warning,
+                action: SnackBarAction(
+                  label: context.tr('business.error.retry'),
+                  textColor: Colors.white,
+                  onPressed: () => _retryLink(serverId),
+                ),
+              ));
+            }
+          }
+        }
+      }
+
       final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
       if (prefs.getBool('show_post_op_analysis') ?? true) {
         _showSavedDialog(context, store, op);
       } else {
         Navigator.pushNamed(context, '/operations');
-        _scheduleReview();
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
-  }
-
-  /// Shows what the typed amount will look like in the display currency when
-  /// the account uses a different one, so the amount is never a surprise.
-  Widget _amountConversionHint(BuildContext context, FinanceStore store) {
-    return ValueListenableBuilder<TextEditingValue>(
-      valueListenable: _amountCtrl,
-      builder: (context, value, _) {
-        final currency = store.getAccount(_accountId)?.currency ?? store.displayCurrency;
-        final parsed = double.tryParse(value.text.trim().replaceAll(',', '.').replaceAll(' ', ''));
-        if (currency == store.displayCurrency || parsed == null || parsed <= 0) {
-          return const SizedBox.shrink();
-        }
-        return Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            '≈ ${store.fmt(parsed, fromCurrency: currency)}',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context)),
-          ),
-        );
-      },
-    );
   }
 
   void _showSavedDialog(BuildContext context, FinanceStore store, Operation op) {
@@ -388,16 +462,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
           ),
         ],
       ),
-    ).whenComplete(() => _scheduleReview());
-  }
-
-  /// Окно оценки показываем только после успешного ДОБАВЛЕНИЯ операции и
-  /// с задержкой — чтобы оно не перекрывало диалог «Сохранено»/переход.
-  void _scheduleReview() {
-    if (_isEditing) return;
-    Future<void>.delayed(const Duration(milliseconds: 1500), () {
-      ReviewService.maybeRequestAfterOperation();
-    });
+    );
   }
 
   String _templateName(FinanceStore store, Operation op) {
@@ -434,7 +499,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
               try {
                 await launchUrl(uri, mode: LaunchMode.externalApplication);
               } catch (_) {
-                if (mounted) {
+                if (mounted && context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(content: Text('https://easyfinance.ru/my/shop'), duration: const Duration(seconds: 5)),
                   );
@@ -452,10 +517,25 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
   Widget build(BuildContext context) {
     return Consumer<FinanceStore>(
       builder: (context, store, _) {
-        if (_accountId == null && store.accounts.isNotEmpty) _accountId ??= (store.accounts.where((a) => !a.isArchived).firstOrNull ?? store.accounts.first).id;
+        if (_accountId == null && store.accounts.isNotEmpty) {
+          // Pick most used account by default.
+          final accCounts = <String, int>{};
+          for (final op in store.operations.where((o) => !o.isDeleted)) {
+            accCounts[op.accountId] = (accCounts[op.accountId] ?? 0) + 1;
+          }
+          final sortedAcc = [...store.accounts]..sort((a, b) => (accCounts[b.id] ?? 0).compareTo(accCounts[a.id] ?? 0));
+          _accountId = sortedAcc.first.id;
+        }
         if (_categoryId == null) {
           final cats = store.categories.where((c) => c.type == _type).toList();
-          if (cats.isNotEmpty) _categoryId ??= cats.first.id;
+          if (cats.isNotEmpty) {
+            final counts = <String, int>{};
+            for (final op in store.operations.where((o) => o.type == _type && !o.isDeleted)) {
+              if (op.categoryId != null) counts[op.categoryId!] = (counts[op.categoryId!] ?? 0) + 1;
+            }
+            cats.sort((a, b) => (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0));
+            _categoryId = cats.first.id;
+          }
         }
 
         return ScreenScaffold(
@@ -488,11 +568,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                 ],
               ),
               const SizedBox(height: 20),
-              CalculatorInput(
-                controller: _amountCtrl,
-                label: '${context.tr('operations.amount')} · ${store.getAccount(_accountId)?.currency ?? store.displayCurrency}',
-              ),
-              _amountConversionHint(context, store),
+              CalculatorInput(controller: _amountCtrl, label: context.tr('operations.amount')),
               const SizedBox(height: 16),
               if (store.templates.isNotEmpty && !_isEditing && widget.templateId == null) ...[
                 InkWell(
@@ -520,36 +596,22 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                 label: context.tr('operations.account'),
                 value: store.accounts.where((a) => a.id == _accountId).map((a) => a.name).firstOrNull,
                 onTap: () async {
-                  final isTransfer = _type == 'transfer';
-                  final popularIds = <String>{};
-                  if (!isTransfer) {
-                    final today = DateTime.now();
-                    final since = DateTime(today.year, today.month - 3, today.day);
-                    final counts = <String, int>{};
-                    for (final op in store.operations.where((o) => !o.isDeleted && o.type != 'transfer')) {
-                      final ds = op.date.length >= 10 ? op.date.substring(0, 10) : op.date;
-                      final d = DateTime.tryParse(ds);
-                      if (d == null || d.isBefore(since)) continue;
-                      counts[op.accountId] = (counts[op.accountId] ?? 0) + 1;
-                    }
-                    final used = store.accounts.where((a) => !a.isArchived && (counts[a.id] ?? 0) > 0).toList()
-                      ..sort((a, b) => (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0));
-                    popularIds.addAll(used.take(5).map((a) => a.id));
+                  final accCounts = <String, int>{};
+                  for (final op in store.operations.where((o) => !o.isDeleted)) {
+                    accCounts[op.accountId] = (accCounts[op.accountId] ?? 0) + 1;
                   }
+                  final accounts = [...store.accounts]..sort((a, b) => (accCounts[b.id] ?? 0).compareTo(accCounts[a.id] ?? 0));
+                  final frequentIds = accounts.take(8).where((a) => (accCounts[a.id] ?? 0) > 0).map((a) => a.id).toSet();
                   final result = await GroupedPickerSheet.show<String>(
                     context: context,
                     title: context.tr('operations.account'),
-                    items: store.accounts.map((a) => a.id).toList(),
+                    items: accounts.map((a) => a.id).toList(),
                     labelBuilder: (id) => store.accounts.firstWhere((a) => a.id == id).name,
-                    orderedGroups: [
-                      if (!isTransfer) context.tr('accounts.popular'),
-                      for (final g in const ['money', 'owed_by_me', 'owed_to_me', 'investments', 'property', 'loyalty']) context.tr('accounts.group.$g'),
-                    ],
-                    trailingGroups: [context.tr('accounts.hidden')],
+                    orderedGroups: [context.tr('categories.popular'), ...{for (final a in accounts) a.currency}],
                     groupBuilder: (id) {
-                      if (popularIds.contains(id)) return context.tr('accounts.popular');
+                      if (frequentIds.contains(id)) return context.tr('categories.popular');
                       final a = store.accounts.firstWhere((a) => a.id == id);
-                      return a.isArchived ? context.tr('accounts.hidden') : context.tr('accounts.group.${groupForType(a.type)}');
+                      return a.currency;
                     },
                     subtitleBuilder: (id) {
                       final a = store.accounts.firstWhere((a) => a.id == id);
@@ -558,6 +620,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                     iconBuilder: (id) => _accountIcon(store.accounts.firstWhere((a) => a.id == id).icon),
                     colorBuilder: (id) => _hexToColor(store.accounts.firstWhere((a) => a.id == id).color),
                     selectedId: _accountId,
+                    onCreate: () => _quickCreateAccount(context, store),
                   );
                   if (result != null) {
                     setState(() => _accountId = result);
@@ -581,23 +644,42 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                       if (op.categoryId != null) counts[op.categoryId!] = (counts[op.categoryId!] ?? 0) + 1;
                     }
                     cats.sort((a, b) => (counts[b.id] ?? 0).compareTo(counts[a.id] ?? 0));
-                    final frequentIds = cats.take(5).where((c) => (counts[c.id] ?? 0) > 0).map((c) => c.id).toSet();
+                    final frequentIds = cats.take(8).where((c) => (counts[c.id] ?? 0) > 0).map((c) => c.id).toSet();
+                    // Frequent first, then grouped by parent category (parent header).
+                    final byId = {for (final c in store.categories) c.id: c};
+                    String parentGroup(String id) {
+                      final c = byId[id];
+                      if (c == null) return context.tr('categories.all');
+                      final pid = c.parentId;
+                      if (pid == null || pid.isEmpty || pid == '0') return context.tr('categories.main');
+                      final p = byId[pid];
+                      return p != null ? tCat(context, p.name) : context.tr('categories.main');
+                    }
+                    // order: frequent by usage, then others by usage within parent groups
+                    final ordered = <String>[
+                      ...cats.where((c) => frequentIds.contains(c.id)).map((c) => c.id),
+                      ...cats.where((c) => !frequentIds.contains(c.id)).map((c) => c.id),
+                    ];
+                    // group order: frequent, main, then parent-group names in appearance order
+                    final parentGroups = <String>[];
+                    for (final c in cats.where((c) => !frequentIds.contains(c.id))) {
+                      final g = parentGroup(c.id);
+                      if (g != context.tr('categories.main') && !parentGroups.contains(g)) parentGroups.add(g);
+                    }
                     final result = await GroupedPickerSheet.show<String>(
                       context: context,
                       title: context.tr('operations.category'),
-                      items: cats.map((c) => c.id).toList(),
+                      items: ordered,
                       labelBuilder: (id) => tCat(context, store.categories.firstWhere((c) => c.id == id).name),
-                      orderedGroups: [context.tr('categories.popular'), context.tr('categories.main')],
+                      orderedGroups: [context.tr('categories.popular'), context.tr('categories.main'), ...parentGroups],
                       groupBuilder: (id) {
                         if (frequentIds.contains(id)) return context.tr('categories.popular');
-                        final c = store.categories.firstWhere((c) => c.id == id);
-                        if (c.parentId == null || c.parentId!.isEmpty || c.parentId == '0') return context.tr('categories.main');
-                        final parent = store.categories.where((p) => p.id == c.parentId);
-                        return parent.isNotEmpty ? parent.first.name : context.tr('categories.main');
+                        return parentGroup(id);
                       },
                       iconBuilder: (id) => categoryIconFor(store.categories.firstWhere((c) => c.id == id), allCategories: store.categories),
                       colorBuilder: (id) => _type == 'income' ? AppColors.income : AppColors.expense,
                       selectedId: _categoryId,
+                      onCreate: () => _quickCreateCategory(context, store),
                     );
                     if (result != null) setState(() => _categoryId = result);
                   },
@@ -613,14 +695,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                       title: context.tr('operations.to_account'),
                       items: store.accounts.where((a) => a.id != _accountId).map((a) => a.id).toList(),
                       labelBuilder: (id) => store.accounts.firstWhere((a) => a.id == id).name,
-                      orderedGroups: [
-                        for (final g in const ['money', 'owed_by_me', 'owed_to_me', 'investments', 'property', 'loyalty']) context.tr('accounts.group.$g'),
-                      ],
-                      trailingGroups: [context.tr('accounts.hidden')],
-                      groupBuilder: (id) {
-                        final a = store.accounts.firstWhere((a) => a.id == id);
-                        return a.isArchived ? context.tr('accounts.hidden') : context.tr('accounts.group.${groupForType(a.type)}');
-                      },
+                      groupBuilder: (id) => store.accounts.firstWhere((a) => a.id == id).currency,
                       subtitleBuilder: (id) {
                         final a = store.accounts.firstWhere((a) => a.id == id);
                         return '${a.balance.toStringAsFixed(2)} ${a.currency}';
@@ -628,6 +703,7 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                       iconBuilder: (id) => _accountIcon(store.accounts.firstWhere((a) => a.id == id).icon),
                       colorBuilder: (id) => _hexToColor(store.accounts.firstWhere((a) => a.id == id).color),
                       selectedId: _toAccountId,
+                      onCreate: () => _quickCreateAccount(context, store),
                     );
                     if (result != null) setState(() => _toAccountId = result);
                   },
@@ -665,6 +741,26 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
               ),
               const SizedBox(height: 16),
               _buildTagSelector(context, store),
+              if (context.watch<BusinessMode>().enabled) ...[
+                const SizedBox(height: 16),
+                _buildDimensionPicker(
+                  label: context.tr('business.pick_contractor'),
+                  optionsIn: _contractorOptions,
+                  valueId: _contractorId,
+                  type: DimensionType.contractor,
+                  group: DimensionGroup.buyers,
+                  onChanged: (v) => setState(() => _contractorId = v),
+                ),
+                const SizedBox(height: 12),
+                _buildDimensionPicker(
+                  label: context.tr('business.pick_project'),
+                  optionsIn: _projectOptions,
+                  valueId: _projectId,
+                  type: DimensionType.project,
+                  group: DimensionGroup.projects,
+                  onChanged: (v) => setState(() => _projectId = v),
+                ),
+              ],
               const SizedBox(height: 16),
               _buildPicker(
                 label: context.tr('operations.date_time'),
@@ -685,7 +781,14 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
     final active = _type == type;
     return Expanded(
       child: GestureDetector(
-        onTap: () => setState(() => _type = type),
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (_type == type) return;
+          setState(() {
+            _type = type;
+            _categoryId = null; // re-pick by usage for new type
+          });
+        },
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
@@ -759,10 +862,14 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
   void _showTemplatePicker(BuildContext context, FinanceStore store) {
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
             Padding(
               padding: const EdgeInsets.all(16),
               child:               Text(context.tr('operations.use_template'), style: Theme.of(context).textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
@@ -791,17 +898,19 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
                 });
               },
             )),
-            const SizedBox(height: 8),
-          ],
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
       ),
-    );
+    ),
+  );
   }
 
-  void _showTagSearch(BuildContext context, List<String> tags) {
+  Future<void> _showTagSearch(BuildContext context, List<String> tags) async {
     final searchCtrl = TextEditingController();
     final sorted = [...tags]..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
-    showModalBottomSheet(
+    await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
@@ -853,7 +962,114 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
           );
         },
       ),
-    ).whenComplete(searchCtrl.dispose);
+    );
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      searchCtrl.dispose();
+    });
+  }
+
+
+
+  /// Селектор разреза. Первый пункт всегда «Без разреза» (value == null).
+  Widget _buildDimensionPicker({
+    required String label,
+    required List<Dimension> optionsIn,
+    required int? valueId,
+    required DimensionType type,
+    required DimensionGroup group,
+    required ValueChanged<int?> onChanged,
+  }) {
+    final seen = <int>{};
+    final options = optionsIn.where((d) => seen.add(d.id)).toList();
+    final selected = options.where((d) => d.id == valueId).firstOrNull;
+    final createGroups = type == DimensionType.contractor
+        ? [DimensionGroup.buyers, DimensionGroup.suppliers, DimensionGroup.employees]
+        : [DimensionGroup.projects, DimensionGroup.branch, DimensionGroup.subdivision];
+    final createLabels = {
+      DimensionGroup.buyers: context.tr('business.add_buyer'),
+      DimensionGroup.suppliers: context.tr('business.add_supplier'),
+      DimensionGroup.employees: context.tr('business.add_employee'),
+      DimensionGroup.projects: context.tr('business.add_project_item'),
+      DimensionGroup.branch: context.tr('business.add_branch'),
+      DimensionGroup.subdivision: context.tr('business.add_subdivision'),
+    };
+
+    Future<void> create(DimensionGroup g) async {
+      final result = await showDimensionEditor(context: context, type: type, initialGroup: g);
+      if (result == null || result.id == null || !mounted) return;
+      await _loadDimensions();
+      if (!mounted) return;
+      setState(() {
+        if (type == DimensionType.contractor) { _contractorId = result.id; } else { _projectId = result.id; }
+      });
+      onChanged(result.id);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildPicker(
+          label: label,
+          value: selected?.name,
+          onTap: () async {
+            final result = await GroupedPickerSheet.show<int>(
+              context: context,
+              title: label,
+              items: options.map((d) => d.id).toList(),
+              labelBuilder: (id) => options.firstWhere((d) => d.id == id).name,
+              groupBuilder: (id) => context.tr(options.firstWhere((d) => d.id == id).group.labelKey),
+              selectedId: valueId,
+              onCreate: () async {
+                await create(type == DimensionType.contractor ? DimensionGroup.buyers : DimensionGroup.projects);
+                return null;
+              },
+            );
+            if (result != null) onChanged(result);
+          },
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('${context.tr('business.add_new')} ', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context))),
+            for (var i = 0; i < createGroups.length; i++) ...[
+              InkWell(
+                onTap: () => create(createGroups[i]),
+                child: Text(createLabels[createGroups[i]] ?? '', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600)),
+              ),
+              if (i < createGroups.length - 1)
+                Text(', ', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context))),
+            ],
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<String?> _quickCreateCategory(BuildContext context, FinanceStore store) async {
+    return showCategoryCreateSheet(context, initialType: _type == 'income' ? 'income' : 'expense');
+  }
+
+  Future<String?> _quickCreateAccount(BuildContext context, FinanceStore store) async {
+    final result = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const AddAccountScreen()));
+    return result;
+  }
+
+
+  Future<void> _retryLink(int operationId) async {
+    try {
+      await context.read<DimensionsRepository>().setForOperation(
+            operationId: operationId,
+            contractorId: _contractorId,
+            projectId: _projectId,
+          );
+    } on DimensionsException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.tr(dimensionErrorKey(e.code)))),
+        );
+      }
+    }
   }
 
   Widget _buildTagSelector(BuildContext context, FinanceStore store) {
@@ -896,17 +1112,26 @@ class _AddOperationScreenState extends State<AddOperationScreen> {
           ),
         if (availableTags.isNotEmpty) ...[
           const SizedBox(height: 8),
+          // Было: DropdownButtonFormField — падал на дублях value.
+          // Стало: кнопка -> bottom sheet со списком (ListView, без assertion'ов).
           InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => _showTagSearch(context, availableTags.where((t) => !allTags.contains(t)).toList()),
+            onTap: () => _showTagSearch(
+              context,
+              availableTags.where((t) => !allTags.contains(t)).toList(),
+            ),
             child: InputDecorator(
               decoration: InputDecoration(
                 filled: true, fillColor: AppColors.cardFor(context),
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                suffixIcon: Icon(Icons.search, size: 20, color: AppColors.textSecondaryFor(context)),
+                hintText: context.tr('tags.add_tag'),
               ),
-              child: Text(context.tr('tags.add_tag'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondaryFor(context))),
+              child: Row(
+                children: [
+                  Expanded(child: Text(context.tr('tags.add_tag'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondaryFor(context)))),
+                  const Icon(Icons.expand_more, size: 20),
+                ],
+              ),
             ),
           ),
         ],

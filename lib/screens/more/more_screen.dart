@@ -1,9 +1,14 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:easy_localization/easy_localization.dart';
+import 'package:provider/provider.dart';
 import '../../components/common/app_card.dart';
+import '../../store/finance_store.dart';
 import '../../components/common/screen_hint.dart';
 import '../../components/common/screen_scaffold.dart';
+import '../../business/business_directory_screen.dart';
+import '../../business/business_mode.dart';
+import '../../business/business_team_screen.dart';
 import '../../theme/theme.dart';
 import '../accounts/accounts_screen.dart';
 import '../debug/debug_screen.dart';
@@ -21,8 +26,17 @@ class MoreScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final items = [
+    final businessMode = context.watch<BusinessMode>().enabled;
+    final isMultiUser = context.watch<BusinessMode>().isMultiUser;
+    final currentUser = context.watch<FinanceStore>().currentUser;
+
+    final items = <(IconData, String, Widget)>[
       (Icons.account_balance, context.tr('more.easybank'), const AccountsScreen()),
+      if (businessMode) ...[
+        (Icons.folder_open_outlined, context.tr('business.directory'), const BusinessDirectoryScreen()),
+      ],
+      if (businessMode && !isMultiUser)
+        (Icons.groups_outlined, context.tr('business.team'), const BusinessTeamScreen()),
       (Icons.lightbulb_outline, context.tr('more.recommendations'), const RecommendationsScreen()),
       (Icons.smart_toy_outlined, context.tr('more.ai_assistant'), const AiAssistantScreen()),
       (Icons.description_outlined, context.tr('templates.title'), const TemplatesScreen()),
@@ -38,6 +52,28 @@ class MoreScreen extends StatelessWidget {
       showBackButton: showBackButton,
       child: Column(
         children: [
+          if (isMultiUser)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.person_outline, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${context.tr('business.team.invited_by')}: '
+                        '${currentUser?.login ?? ''}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondaryFor(context),
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ScreenHint(hintId: 'more', text: context.tr('hints.more')),
           ...items.map((item) {
           final (icon, title, screen) = item;

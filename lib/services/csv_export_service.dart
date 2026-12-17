@@ -29,4 +29,17 @@ class CsvExportService {
     await OpenFilex.open(file.path);
     return file.path;
   }
+
+  /// Сохраняет уже готовый CSV (например, присланный сервером отчёт).
+    /// Export ready CSV text (e.g. from server report).
+  static Future<String> exportText(String content, String name) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final safe = name.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_');
+    final file = File('${dir.path}/$safe.csv');
+    // UTF-8 BOM helps Excel open Cyrillic CSV correctly.
+    final body = content.startsWith('﻿') ? content : '﻿$content';
+    await file.writeAsString(body);
+    await OpenFilex.open(file.path);
+    return file.path;
+  }
 }

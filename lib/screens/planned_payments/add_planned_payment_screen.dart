@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../accounts/add_account_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../../models/account.dart';
@@ -11,9 +12,13 @@ import '../../components/common/app_card.dart';
 import '../../components/common/calculator_input.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../components/common/grouped_picker_sheet.dart';
+import '../../components/common/category_create_sheet.dart';
 import '../../utils/category_icons.dart';
 import '../../utils/translate_category.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../business/data/dimensions_repository.dart';
+import '../../business/models/dimension.dart';
+import '../../business/dimension_editor.dart';
 
 class AddPlannedPaymentScreen extends StatefulWidget {
   final FinancialEvent? existing;
@@ -40,6 +45,10 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
   String? _accountId;
   String? _categoryId;
   String? _toAccountId;
+  int? _projectId;
+  String? _projectName;
+  int? _contractorId;
+  String? _contractorName;
   final List<bool> _weekdays = List.filled(7, false); // РџРЅ..Р’СЃ
 
   @override
@@ -55,6 +64,10 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
       _accountId = e.accountId;
       _categoryId = e.categoryId;
       _toAccountId = e.toAccountId;
+      _projectId = e.projectId;
+      _projectName = e.projectName;
+      _contractorId = e.contractorId;
+      _contractorName = e.contractorName;
       _date = e.dateStart != null
           ? DateTime.tryParse(e.dateStart!)
           : (e.date.isNotEmpty ? DateTime.tryParse(e.date) : null);
@@ -199,6 +212,24 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
               const SizedBox(height: 12),
               _toAccountField(context, store),
             ],
+            const SizedBox(height: 12),
+            _dimensionField(
+              context,
+              label: context.tr('business.dimension.project'),
+              name: _projectName,
+              onTap: () => _pickDimension(context, DimensionType.project),
+              onClear: () => setState(() { _projectId = null; _projectName = null; }),
+            ),
+            _dimensionCreateLinks(context, DimensionType.project),
+            const SizedBox(height: 12),
+            _dimensionField(
+              context,
+              label: context.tr('business.dimension.contractor'),
+              name: _contractorName,
+              onTap: () => _pickDimension(context, DimensionType.contractor),
+              onClear: () => setState(() { _contractorId = null; _contractorName = null; }),
+            ),
+            _dimensionCreateLinks(context, DimensionType.contractor),
           ],
         ),
         const SizedBox(height: 12),
@@ -287,7 +318,7 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(color: AppColors.cardFor(context), borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.borderFor(context))),
-              child: Text(_date != null ? _fmt(_date!) : 'вЂ”', style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.textFor(context))),
+              child: Text(_date != null ? _fmt(_date!) : '—', style: Theme.of(context).textTheme.bodyMedium!.copyWith(color: AppColors.textFor(context))),
             ),
           ),
         ],
@@ -398,6 +429,7 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
           iconBuilder: (id) => _accountIcon(accounts.firstWhere((a) => a.id == id).icon),
           colorBuilder: (id) => _hexToColor(accounts.firstWhere((a) => a.id == id).color),
           selectedId: _accountId,
+          onCreate: () => _quickCreateAccount(context, store),
         );
         if (result != null) setState(() => _accountId = result);
       },
@@ -471,6 +503,7 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
           iconBuilder: (id) => categoryIconFor(cats.firstWhere((c) => c.id == id), allCategories: store.categories),
           colorBuilder: (id) => _type == 'income' ? AppColors.income : AppColors.expense,
           selectedId: _categoryId,
+          onCreate: () => _quickCreateCategory(context, store),
         );
         if (result != null) setState(() => _categoryId = result);
       },
@@ -537,6 +570,7 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
           iconBuilder: (id) => _accountIcon(accounts.firstWhere((a) => a.id == id).icon),
           colorBuilder: (id) => _hexToColor(accounts.firstWhere((a) => a.id == id).color),
           selectedId: _toAccountId,
+          onCreate: () => _quickCreateAccount(context, store),
         );
         if (result != null) setState(() => _toAccountId = result);
       },
@@ -705,6 +739,179 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
     return _weekdays.map((b) => b ? '1' : '0').join('');
   }
 
+  Widget _dimensionField(BuildContext context, {required String label, required String? name, required VoidCallback onTap, required VoidCallback onClear}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label('$label:'),
+        InkWell(
+          onTap: onTap,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(color: AppColors.cardFor(context), borderRadius: BorderRadius.circular(10), border: Border.all(color: AppColors.borderFor(context))),
+            child: Row(
+              children: [
+                Expanded(child: Text(name ?? context.tr('filters.all'), style: TextStyle(fontSize: 16, color: name != null ? AppColors.textFor(context) : AppColors.textSecondaryFor(context)))),
+                if (name != null)
+                  GestureDetector(onTap: onClear, child: Padding(padding: const EdgeInsets.only(right: 8), child: Icon(Icons.close, size: 18, color: AppColors.textSecondaryFor(context))))
+                else
+                  Icon(Icons.keyboard_arrow_down, color: AppColors.textSecondaryFor(context)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _pickDimension(BuildContext context, DimensionType type) async {
+    List<Dimension> dims = const [];
+    try {
+      dims = await context.read<DimensionsRepository>().get(type: type);
+    } catch (_) {}
+    if (!mounted) return;
+    final selectedId = type == DimensionType.project ? _projectId : _contractorId;
+    final searchCtrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setPickerState) {
+          final q = searchCtrl.text.toLowerCase();
+          final filtered = q.isEmpty ? dims : dims.where((d) => d.name.toLowerCase().contains(q)).toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.7,
+            minChildSize: 0.4,
+            maxChildSize: 0.9,
+            expand: false,
+            builder: (ctx, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 8, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: searchCtrl,
+                          decoration: InputDecoration(
+                            hintText: context.tr('common.search'),
+                            prefixIcon: const Icon(Icons.search, size: 20),
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          ),
+                          onChanged: (_) => setPickerState(() {}),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle_outline, color: AppColors.primary),
+                        onPressed: () async {
+                          final result = await showDimensionEditor(
+                            context: context,
+                            type: type,
+                            initialGroup: type == DimensionType.project ? DimensionGroup.projects : DimensionGroup.buyers,
+                          );
+                          if (result?.id != null) {
+                            try { dims = await context.read<DimensionsRepository>().get(type: type); } catch (_) {}
+                            if (!mounted) return;
+                            final created = dims.where((d) => d.id == result!.id).firstOrNull;
+                            setState(() {
+                              if (type == DimensionType.project) { _projectId = result!.id; _projectName = created?.name ?? _projectName; }
+                              else { _contractorId = result!.id; _contractorName = created?.name ?? _contractorName; }
+                            });
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          } else {
+                            try { dims = await context.read<DimensionsRepository>().get(type: type); } catch (_) {}
+                            setPickerState(() {});
+                          }
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+                if (filtered.isEmpty)
+                  Expanded(child: Center(child: Text(context.tr('common.not_found'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondaryFor(context)))))
+                else
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollCtrl,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final d = filtered[i];
+                        final selected = selectedId == d.id;
+                        return ListTile(
+                          leading: Icon(Icons.check, color: selected ? AppColors.primary : Colors.transparent),
+                          title: Text(d.name),
+                          onTap: () {
+                            setState(() {
+                              if (type == DimensionType.project) { _projectId = d.id; _projectName = d.name; }
+                              else { _contractorId = d.id; _contractorName = d.name; }
+                            });
+                            Navigator.pop(ctx);
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _dimensionCreateLinks(BuildContext context, DimensionType type) {
+    final groups = type == DimensionType.contractor
+        ? [DimensionGroup.buyers, DimensionGroup.suppliers, DimensionGroup.employees]
+        : [DimensionGroup.projects, DimensionGroup.branch, DimensionGroup.subdivision];
+    final labels = {
+      DimensionGroup.buyers: context.tr('business.add_buyer'),
+      DimensionGroup.suppliers: context.tr('business.add_supplier'),
+      DimensionGroup.employees: context.tr('business.add_employee'),
+      DimensionGroup.projects: context.tr('business.add_project_item'),
+      DimensionGroup.branch: context.tr('business.add_branch'),
+      DimensionGroup.subdivision: context.tr('business.add_subdivision'),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text('${context.tr('business.add_new')} ', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context))),
+        for (var i = 0; i < groups.length; i++) ...[
+          InkWell(
+            onTap: () async {
+              final result = await showDimensionEditor(context: context, type: type, initialGroup: groups[i]);
+              if (result?.id == null || !mounted) return;
+              String? name;
+              try {
+                final dims = await context.read<DimensionsRepository>().get(type: type);
+                name = dims.where((d) => d.id == result!.id).firstOrNull?.name;
+              } catch (_) {}
+              if (!mounted) return;
+              setState(() {
+                if (type == DimensionType.project) { _projectId = result!.id; _projectName = name ?? _projectName; }
+                else { _contractorId = result!.id; _contractorName = name ?? _contractorName; }
+              });
+            },
+            child: Text(labels[groups[i]] ?? '', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.primary, fontWeight: FontWeight.w600)),
+          ),
+          if (i < groups.length - 1) Text(', ', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context))),
+        ],
+      ]),
+    );
+  }
+
+  Future<String?> _quickCreateCategory(BuildContext context, FinanceStore store) async {
+    return showCategoryCreateSheet(context, initialType: _type == 'income' ? 'income' : 'expense');
+  }
+
+  Future<String?> _quickCreateAccount(BuildContext context, FinanceStore store) async {
+    final result = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => const AddAccountScreen()));
+    return result;
+  }
+
   void _save() {
     final amount = (double.tryParse(_amountCtrl.text.trim().replaceAll(',', '.')) ?? 0).abs();
     if (amount <= 0) {
@@ -742,6 +949,10 @@ class _AddPlannedPaymentScreenState extends State<AddPlannedPaymentScreen> {
       accountId: accountId,
       toAccountId: _type == 'transfer' ? _toAccountId : null,
       categoryId: _categoryId,
+      projectId: _projectId,
+      projectName: _projectName,
+      contractorId: _contractorId,
+      contractorName: _contractorName,
       dayOfMonth: dayOfMonth,
       isRecurring: period > 0,
       weekDays: weekDays,

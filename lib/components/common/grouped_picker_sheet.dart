@@ -14,6 +14,8 @@ class GroupedPickerSheet<T> extends StatefulWidget {
   final List<String> trailingGroups;
   final T? selectedId;
   final ValueChanged<T> onSelected;
+  final Future<T?> Function()? onCreate;
+  final String? createLabel;
 
   const GroupedPickerSheet({
     super.key,
@@ -28,6 +30,8 @@ class GroupedPickerSheet<T> extends StatefulWidget {
     this.trailingGroups = const [],
     this.selectedId,
     required this.onSelected,
+    this.onCreate,
+    this.createLabel,
   });
 
   static Future<T?> show<T>({
@@ -42,6 +46,8 @@ class GroupedPickerSheet<T> extends StatefulWidget {
     List<String>? orderedGroups,
     List<String> trailingGroups = const [],
     T? selectedId,
+    Future<T?> Function()? onCreate,
+    String? createLabel,
   }) {
     return showModalBottomSheet<T>(
       context: context,
@@ -64,6 +70,8 @@ class GroupedPickerSheet<T> extends StatefulWidget {
           trailingGroups: trailingGroups,
           selectedId: selectedId,
           onSelected: (item) { Navigator.pop(ctx, item); },
+          onCreate: onCreate == null ? null : () async { final r = await onCreate(); if (r != null && ctx.mounted) Navigator.pop(ctx, r); return r; },
+          createLabel: createLabel,
         ),
       ),
     );
@@ -123,6 +131,8 @@ class _GroupedPickerSheetState<T> extends State<GroupedPickerSheet<T>> {
           child: Row(
             children: [
               Expanded(child: Text(widget.title, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.textFor(context)))),
+              if (widget.onCreate != null)
+                IconButton(icon: const Icon(Icons.add_circle_outline, color: AppColors.primary), tooltip: widget.createLabel, onPressed: () => widget.onCreate!()),
               IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
             ],
           ),

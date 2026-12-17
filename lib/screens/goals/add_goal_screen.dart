@@ -9,7 +9,6 @@ import '../../models/goal.dart';
 import '../../screens/accounts/add_account_screen.dart';
 import '../../store/finance_store.dart';
 import '../../utils/currency_utils.dart';
-import '../../utils/currency_utils.dart';
 import '../../theme/theme.dart';
 
 class AddGoalScreen extends StatefulWidget {

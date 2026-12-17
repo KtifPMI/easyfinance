@@ -23,7 +23,7 @@ class ProfileScreen extends StatelessWidget {
     final name = user?.name ?? context.tr('profile.demo_user');
     final email = user?.email ?? 'demo@easyfinance.ru';
     final regDate = user?.registeredAt != null ? formatDateLong(user!.registeredAt!.toIso8601String()) : '—';
-    final plan = user?.isPremium == true ? context.tr('profile.premium') : context.tr('profile.free');
+    final plan = context.tr(user?.tariffNameKey ?? 'profile.free');
     final syncLabel = user != null ? 'EasyFinance.ru' : context.tr('profile.local_data');
 
     return ScreenScaffold(

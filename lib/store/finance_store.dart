@@ -135,6 +135,7 @@ class FinanceStore extends ChangeNotifier with WidgetsBindingObserver {
       op.categoryId ?? '',
       op.transferAmount?.toStringAsFixed(2) ?? '',
       op.currency,
+      op.multiId.toString(),
       op.comment ?? '',
       op.tags ?? '',
     ].join('|');

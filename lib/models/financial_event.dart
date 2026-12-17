@@ -13,6 +13,10 @@ class FinancialEvent {
   final String? toAccountId;
   final String? categoryId;
   final String? tags;
+  final int? projectId;
+  final String? projectName;
+  final int? contractorId;
+  final String? contractorName;
   final int repeatMode;
   final String? serverId;
   final String? chain; // 0=none, 1=daily, 7=weekly, 30=monthly, 90=quarterly, 365=yearly
@@ -39,6 +43,10 @@ class FinancialEvent {
     this.toAccountId,
     this.categoryId,
     this.tags,
+    this.projectId,
+    this.projectName,
+    this.contractorId,
+    this.contractorName,
     this.repeatMode = 0,
     this.serverId,
     this.chain,
@@ -210,6 +218,10 @@ class FinancialEvent {
     if (toAccountId != null) 'toAccountId': toAccountId,
     if (categoryId != null) 'categoryId': categoryId,
     if (tags != null) 'tags': tags,
+    if (projectId != null) 'projectId': projectId,
+    if (projectName != null) 'projectName': projectName,
+    if (contractorId != null) 'contractorId': contractorId,
+    if (contractorName != null) 'contractorName': contractorName,
     'repeatMode': repeatMode,
     if (serverId != null) 'serverId': serverId,
     if (chain != null) 'chain': chain,
@@ -237,6 +249,10 @@ class FinancialEvent {
     toAccountId: json['toAccountId'] as String?,
     categoryId: json['categoryId'] as String?,
     tags: json['tags'] as String?,
+    projectId: (json['projectId'] as num?)?.toInt(),
+    projectName: json['projectName'] as String?,
+    contractorId: (json['contractorId'] as num?)?.toInt(),
+    contractorName: json['contractorName'] as String?,
     repeatMode: json['repeatMode'] as int? ?? 0,
     serverId: json['serverId'] as String?,
     chain: json['chain'] as String?,

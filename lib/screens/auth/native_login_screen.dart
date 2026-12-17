@@ -196,7 +196,10 @@ class _NativeLoginScreenState extends State<NativeLoginScreen> {
   }
 
   Future<void> _skipLogin() async {
+    final tr = context.tr;
     await context.read<FinanceStore>().enterDemo();
+    if (!mounted) return;
+    await context.read<PlannedPaymentStore>().seedDemo(tr);
     if (!mounted) return;
     Navigator.pushReplacementNamed(context, '/main');
     NotificationService().trackAppOpen();

@@ -10,6 +10,7 @@ import '../../store/finance_store.dart';
 import '../../utils/input_formatters.dart';
 import '../../theme/theme.dart';
 import '../../utils/calc.dart';
+import '../../business/business_mode.dart';
 import '../../utils/color_utils.dart';
 import '../../utils/translate_category.dart';
 import '../../utils/category_icons.dart';
@@ -25,16 +26,39 @@ class PlanScreen extends StatefulWidget {
   State<PlanScreen> createState() => _PlanScreenState();
 }
 
-class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateMixin {
+/// `TickerProviderStateMixin` (а не Single): в мокапе бизнес-режима контроллер
+/// табов пересоздаётся, а старый уничтожается только после кадра — значит
+/// тикеров бывает два одновременно.
+class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
   late TabController _tabCtrl;
+  late bool _businessEnabled;
 
   @override
   void initState() {
     super.initState();
-    _tabCtrl = TabController(length: 2, vsync: this);
-    if (widget.scrollToGoals) {
-      _tabCtrl.animateTo(1);
+    _businessEnabled = context.read<BusinessMode>().enabled;
+    _tabCtrl = _makeController(_businessEnabled);
+    if (!_businessEnabled && widget.scrollToGoals) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _tabCtrl.length > 1) _tabCtrl.animateTo(1);
+      });
     }
+  }
+
+  TabController _makeController(bool business) =>
+      TabController(length: business ? 1 : 2, vsync: this);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled = context.watch<BusinessMode>().enabled;
+    if (enabled == _businessEnabled) return;
+    _businessEnabled = enabled;
+    final old = _tabCtrl;
+    _tabCtrl = _makeController(enabled);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !identical(old, _tabCtrl)) old.dispose();
+    });
   }
 
   @override
@@ -45,6 +69,8 @@ class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateM
 
   @override
   Widget build(BuildContext context) {
+    final businessEnabled = context.watch<BusinessMode>().enabled;
+    final tabCtrl = _tabCtrl;
     return Consumer<FinanceStore>(
       builder: (context, store, _) {
         return ScreenScaffold(
@@ -68,23 +94,23 @@ class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateM
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: TabBar(
-                  controller: _tabCtrl,
+                  controller: tabCtrl,
                   labelColor: AppColors.primary,
                   unselectedLabelColor: AppColors.textSecondaryFor(context),
                   indicatorColor: AppColors.primary,
                   indicatorSize: TabBarIndicatorSize.label,
                   tabs: [
                     Tab(text: context.tr('budget.budget')),
-                    Tab(text: context.tr('budget.goals')),
+                    if (!businessEnabled) Tab(text: context.tr('budget.goals')),
                   ],
                 ),
               ),
               Expanded(
                 child: TabBarView(
-                  controller: _tabCtrl,
+                  controller: tabCtrl,
                   children: [
                     _buildBudgetsTab(context, store),
-                    _buildGoalsTab(context, store),
+                    if (!businessEnabled) _buildGoalsTab(context, store),
                   ],
                 ),
               ),
@@ -168,7 +194,7 @@ class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateM
                     _summaryRow(context, 'budget.planned', store.fmt(incomePlanned)),
                     _summaryRow(context, 'budget.received', store.fmt(store.monthIncome), AppColors.success),
                     _summaryRow(context, 'budget.remaining', store.fmt(store.monthIncome - incomePlanned), (store.monthIncome - incomePlanned) >= 0 ? AppColors.success : AppColors.expense),
-                    const SizedBox(height: 12),
+                    if (expenseBudgets.isNotEmpty) const SizedBox(height: 12),
                   ],
                   if (expenseBudgets.isNotEmpty) ...[
                     Text(context.tr('budget.expense'), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.expense)),
@@ -176,17 +202,15 @@ class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateM
                     _summaryRow(context, 'budget.planned', store.fmt(expensePlanned)),
                     _summaryRow(context, 'budget.spent_total', store.fmt(store.monthExpense), store.monthExpense > expensePlanned ? AppColors.expense : null),
                     _summaryRow(context, 'budget.remaining', store.fmt(expensePlanned - store.monthExpense), (expensePlanned - store.monthExpense) >= 0 ? AppColors.success : AppColors.expense),
-                    const SizedBox(height: 12),
                   ],
-                  Text(context.tr('budget.net_income'), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
-                  const SizedBox(height: 4),
-                  _summaryRow(context, 'budget.planned', store.fmt(incomePlanned - expensePlanned)),
-                  _summaryRow(context, 'budget.received', store.fmt(store.monthIncome - store.monthExpense), AppColors.success),
-                  _summaryRow(context, 'budget.remaining', store.fmt((store.monthIncome - store.monthExpense) - (incomePlanned - expensePlanned)), ((store.monthIncome - store.monthExpense) - (incomePlanned - expensePlanned)) >= 0 ? AppColors.success : AppColors.expense),
                 ],
               ),
             ),
             const SizedBox(height: 16),
+          ],
+          if (incomeBudgets.isNotEmpty || expenseBudgets.isNotEmpty) ...[
+            _profitItem(context, store, incomePlanned, expensePlanned),
+            const SizedBox(height: 8),
           ],
           if (incomeBudgets.isNotEmpty) ...[
             Text(context.tr('budget.income'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.income)),
@@ -215,6 +239,65 @@ class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateM
         children: [
           Text(context.tr(labelKey), style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.textSecondaryFor(context))),
           Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: color ?? AppColors.textFor(context))),
+        ],
+      ),
+    );
+  }
+
+  Widget _profitItem(BuildContext context, FinanceStore store, double incomePlanned, double expensePlanned) {
+    final plan = incomePlanned - expensePlanned;
+    final fact = store.monthIncome - store.monthExpense;
+    final now = DateTime.now();
+    final daysInMonth = DateTime(now.year, now.month + 1, 0).day;
+    final daysPassed = now.day.clamp(1, daysInMonth);
+    final forecast = daysPassed > 0 ? fact / daysPassed * daysInMonth : fact;
+    final donePct = plan > 0 ? fact / plan * 100 : (fact > 0 ? 100.0 : 0.0);
+    final forecastPct = plan > 0 ? forecast / plan * 100 : (fact > 0 ? 100.0 : 0.0);
+    final color = forecastPct < 70
+        ? AppColors.expense
+        : forecastPct < 90
+            ? AppColors.warning
+            : AppColors.success;
+    return AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.trending_up,
+                  size: 18, color: fact >= 0 ? AppColors.income : AppColors.expense),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(context.tr('budget.profit'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              ),
+              const SizedBox(width: 8),
+              Text('${store.fmt(fact)} / ${store.fmt(plan)}',
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
+            ],
+          ),
+          const SizedBox(height: 8),
+          ProgressBar(percent: donePct.clamp(0.0, 100.0), color: color),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(context.tr('budget.forecast'),
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelSmall!
+                      .copyWith(color: AppColors.textSecondaryFor(context))),
+              Text('${forecastPct.round()}%',
+                  style: Theme.of(context)
+                      .textTheme
+                      .labelSmall!
+                      .copyWith(color: color, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ],
       ),
     );
@@ -405,6 +488,11 @@ class _PlanScreenState extends State<PlanScreen> with SingleTickerProviderStateM
   }
 
   void _showAddChoice(BuildContext context) {
+    final businessMode = context.read<BusinessMode>().enabled;
+    if (businessMode) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const AddBudgetScreen()));
+      return;
+    }
     showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(

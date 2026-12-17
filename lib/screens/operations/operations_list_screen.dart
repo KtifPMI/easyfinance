@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:easy_localization/easy_localization.dart';
+import '../../business/data/dimensions_repository.dart';
+import '../../business/models/dimension.dart';
 import '../../components/common/expandable_fab.dart';
 import '../../components/common/screen_hint.dart';
 import '../../components/common/screen_scaffold.dart';
@@ -29,7 +31,13 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
   String _advAmountTo = '';
   String _advComment = '';
   String? _advTagName;
+  int? _advTagId;
   List<String> _advAccountIds = [];
+  List<int> _advProjectIds = [];
+  List<int> _advContractorIds = [];
+  final Map<int, String> _advProjectNames = {};
+  final Map<int, String> _advContractorNames = {};
+  List<String> _advCategoryIds = [];
   bool _sortByInputTime = false;
   bool _sortByUpdated = false;
   String? _reportCategoryId;
@@ -43,12 +51,22 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
       if (_reportCategoryId == null) {
         setState(() {
           _reportCategoryId = args['categoryId'] as String?;
+          final tagName = args['tagName'] as String?;
+          if (tagName != null) _advTagName = tagName;
+          final tagId = args['tagId'];
+          if (tagId is int) _advTagId = tagId;
+          if (tagId is String) _advTagId = int.tryParse(tagId);
           final dateFrom = args['dateFrom'] as String?;
           final dateTo = args['dateTo'] as String?;
           if (dateFrom != null) _advDateFrom = DateTime.tryParse(dateFrom);
           if (dateTo != null) _advDateTo = DateTime.tryParse(dateTo);
         });
       }
+    }
+    if (_advTagName == null && _advTagId != null) {
+      final store = context.read<FinanceStore>();
+      final tag = store.tags.where((t) => t.id == _advTagId.toString()).firstOrNull;
+      if (tag != null) _advTagName = tag.name;
     }
   }
 
@@ -60,7 +78,10 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
       _advAmountTo.isNotEmpty ||
       _advComment.isNotEmpty ||
       _advTagName != null ||
-      _advAccountIds.isNotEmpty;
+      _advAccountIds.isNotEmpty ||
+      _advCategoryIds.isNotEmpty ||
+      _advProjectIds.isNotEmpty ||
+      _advContractorIds.isNotEmpty;
 
   void _resetAdvFilter() {
     setState(() {
@@ -71,7 +92,13 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
       _advAmountTo = '';
       _advComment = '';
       _advTagName = null;
+      _advTagId = null;
       _advAccountIds = [];
+      _advCategoryIds = [];
+      _advProjectIds = [];
+      _advContractorIds = [];
+      _advProjectNames.clear();
+      _advContractorNames.clear();
     });
   }
 
@@ -88,6 +115,8 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
         _advComment,
         _advTagName,
         _advAccountIds.join(','),
+        _advProjectIds.join(','),
+        _advContractorIds.join(','),
         _reportCategoryId,
         _sortByInputTime,
         _sortByUpdated,
@@ -104,6 +133,9 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
     }
     if (_reportCategoryId != null) {
       ops = ops.where((o) => o.categoryId == _reportCategoryId).toList();
+    }
+    if (_advCategoryIds.isNotEmpty) {
+      ops = ops.where((o) => o.categoryId != null && _advCategoryIds.contains(o.categoryId)).toList();
     }
     if (_advAccountIds.isNotEmpty) {
       ops = ops.where((o) => _advAccountIds.contains(o.accountId) || (o.toAccountId != null && _advAccountIds.contains(o.toAccountId))).toList();
@@ -141,13 +173,35 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
     if (_advTagName != null) {
       ops = ops.where((o) => store.getTagsForOperation(o).contains(_advTagName)).toList();
     }
+    if (_advProjectIds.isNotEmpty) {
+      ops = ops.where((o) => o.dimensions?.projectId != null && _advProjectIds.contains(o.dimensions!.projectId)).toList();
+    }
+    if (_advContractorIds.isNotEmpty) {
+      ops = ops.where((o) => o.dimensions?.contractorId != null && _advContractorIds.contains(o.dimensions!.contractorId)).toList();
+    }
 
+    int byDateDesc(Operation a, Operation b) {
+      final c = b.date.compareTo(a.date);
+      if (c != 0) return c;
+      // same timestamp: prefer most recently updated/created
+      final c2 = (b.updatedAt ?? '').compareTo(a.updatedAt ?? '');
+      if (c2 != 0) return c2;
+      return (b.clientId ?? b.id).compareTo(a.clientId ?? a.id);
+    }
     if (_sortByUpdated) {
-      ops.sort((a, b) => (b.updatedAt ?? b.date).compareTo(a.updatedAt ?? a.date));
+      ops.sort((a, b) {
+        final c = (b.updatedAt ?? b.date).compareTo(a.updatedAt ?? a.date);
+        if (c != 0) return c;
+        return byDateDesc(a, b);
+      });
     } else if (_sortByInputTime) {
-      ops.sort((a, b) => (b.clientId ?? '').compareTo(a.clientId ?? ''));
+      ops.sort((a, b) {
+        final c = (b.clientId ?? '').compareTo(a.clientId ?? '');
+        if (c != 0) return c;
+        return byDateDesc(a, b);
+      });
     } else {
-      ops.sort((a, b) => b.date.compareTo(a.date));
+      ops.sort(byDateDesc);
     }
 
     _memoSource = store.operations;
@@ -222,6 +276,7 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
                                 ),
                               ],
                             ),
+                            const SizedBox(height: 12),
                             const SizedBox(height: 12),
                             if (_hasAdvFilter || _reportCategoryId != null)
                               Padding(
@@ -399,7 +454,292 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
 );
   }
 
-  void _showAccountPicker(BuildContext context, FinanceStore store, void Function(void Function()) setSheetState) {
+  Widget _dimensionFilterField(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required List<int> selectedIds,
+    required DimensionType type,
+    required void Function(void Function()) setSheetState,
+  }) {
+    final nameMap = type == DimensionType.project ? _advProjectNames : _advContractorNames;
+    final isEmpty = selectedIds.isEmpty;
+    final text = isEmpty
+        ? context.tr('filters.all')
+        : selectedIds.map((id) => nameMap[id] ?? '#$id').join(', ');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+        const SizedBox(height: 8),
+        GestureDetector(
+          onTap: () => _showDimensionPicker(context, type, setSheetState),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.cardFor(context),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: isEmpty ? AppColors.borderFor(context) : AppColors.primary),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 18, color: isEmpty ? AppColors.textSecondaryFor(context) : AppColors.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: isEmpty ? AppColors.textSecondaryFor(context) : AppColors.textFor(context)),
+                  ),
+                ),
+                Icon(Icons.unfold_more, size: 18, color: AppColors.textSecondaryFor(context)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showDimensionPicker(
+    BuildContext context,
+    DimensionType type,
+    void Function(void Function()) setSheetState,
+  ) async {
+    List<Dimension> dims = const [];
+    try {
+      dims = await context.read<DimensionsRepository>().get(type: type);
+    } catch (_) {
+      if (!mounted) return;
+    }
+    if (!mounted || !context.mounted) return;
+    final selectedIds = type == DimensionType.project ? _advProjectIds : _advContractorIds;
+    final nameMap = type == DimensionType.project ? _advProjectNames : _advContractorNames;
+    final searchCtrl = TextEditingController();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setPickerState) {
+          final q = searchCtrl.text.toLowerCase();
+          final filtered = q.isEmpty ? dims : dims.where((d) => d.name.toLowerCase().contains(q)).toList();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.7,
+            minChildSize: 0.4,
+            maxChildSize: 0.9,
+            expand: false,
+            builder: (ctx, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: TextField(
+                    controller: searchCtrl,
+                    decoration: InputDecoration(
+                      hintText: context.tr('common.search'),
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    onChanged: (_) => setPickerState(() {}),
+                  ),
+                ),
+                if (filtered.isEmpty)
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        context.tr('common.not_found'),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textSecondaryFor(context)),
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: ListView.builder(
+                      controller: scrollCtrl,
+                      itemCount: filtered.length,
+                      itemBuilder: (_, i) {
+                        final d = filtered[i];
+                        final selected = selectedIds.contains(d.id);
+                        return CheckboxListTile(
+                          value: selected,
+                          onChanged: (v) {
+                            setPickerState(() {
+                              if (v == true) {
+                                selectedIds.add(d.id);
+                                nameMap[d.id] = d.name;
+                              } else {
+                                selectedIds.remove(d.id);
+                              }
+                            });
+                            setSheetState(() {});
+                          },
+                          title: Text(d.name, style: const TextStyle(fontSize: 15)),
+                          activeColor: AppColors.primary,
+                          controlAffinity: ListTileControlAffinity.leading,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _showCategoryPicker(BuildContext context, FinanceStore store, void Function(void Function()) setSheetState) async {
+    final searchCtrl = TextEditingController();
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setPickerState) {
+          final q = searchCtrl.text.toLowerCase();
+          final seenIds = <String>{};
+          final seenKeys = <String>{};
+          final cats = <dynamic>[
+            for (final c in store.categories)
+              if (seenIds.add(c.id.toString()) && seenKeys.add('${c.type}|${c.parentId ?? ''}|${tCat(context, c.name).toLowerCase().trim()}'))
+                c
+          ];
+          final byId = {for (final c in cats) c.id: c};
+          // Sort: type, then parent name, then parent before children, then name.
+          cats.sort((a, b) {
+            final ta = a.type.compareTo(b.type);
+            if (ta != 0) return ta;
+            String rootName(dynamic c) {
+              final pid = c.parentId as String?;
+              if (pid == null || pid.isEmpty || pid == '0') return tCat(context, c.name as String).toLowerCase();
+              final p = byId[pid];
+              return p != null ? tCat(context, p.name).toLowerCase() : tCat(context, c.name as String).toLowerCase();
+            }
+            final ra = rootName(a);
+            final rb = rootName(b);
+            final rr = ra.compareTo(rb);
+            if (rr != 0) return rr;
+            final aIsParent = a.parentId == null || a.parentId!.isEmpty || a.parentId == '0';
+            final bIsParent = b.parentId == null || b.parentId!.isEmpty || b.parentId == '0';
+            if (aIsParent != bIsParent) return aIsParent ? -1 : 1;
+            return tCat(context, a.name).toLowerCase().compareTo(tCat(context, b.name).toLowerCase());
+          });
+          final filtered = q.isEmpty
+              ? cats
+              : cats.where((c) {
+                  final name = tCat(context, c.name).toLowerCase();
+                  if (name.contains(q)) return true;
+                  final pid = c.parentId;
+                  if (pid != null && byId[pid] != null) {
+                    return tCat(context, byId[pid]!.name).toLowerCase().contains(q);
+                  }
+                  return false;
+                }).toList();
+
+          final items = <dynamic>[];
+          String? lastType;
+          String? lastParent;
+          for (final c in filtered) {
+            final typeLabel = c.type == 'income' ? context.tr('operations.type_income') : context.tr('operations.type_expense');
+            if (typeLabel != lastType) {
+              items.add({'header': typeLabel});
+              lastType = typeLabel;
+              lastParent = null;
+            }
+            final pid = c.parentId;
+            final parent = (pid != null && pid.isNotEmpty && pid != '0') ? byId[pid] : null;
+            final isChild = parent != null;
+            if (isChild) {
+              final parentName = tCat(context, parent.name);
+              if (parentName != lastParent) {
+                items.add({'sub': parentName});
+                lastParent = parentName;
+              }
+            } else {
+              lastParent = null;
+            }
+            items.add(c);
+          }
+
+          return DraggableScrollableSheet(
+            initialChildSize: 0.75,
+            minChildSize: 0.4,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (ctx, scrollCtrl) => Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  child: TextField(
+                    controller: searchCtrl,
+                    decoration: InputDecoration(
+                      hintText: context.tr('common.search'),
+                      prefixIcon: const Icon(Icons.search, size: 20),
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    ),
+                    onChanged: (_) => setPickerState(() {}),
+                  ),
+                ),
+                Expanded(
+                  child: ListView.builder(
+                    controller: scrollCtrl,
+                    itemCount: items.length,
+                    itemBuilder: (_, i) {
+                      final it = items[i];
+                      if (it is Map && it['header'] != null) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Text(it['header'] as String, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w800, color: AppColors.textSecondaryFor(context))),
+                        );
+                      }
+                      if (it is Map && it['sub'] != null) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+                          child: Text(it['sub'] as String, style: Theme.of(context).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w700, color: AppColors.primary)),
+                        );
+                      }
+                      final c = it;
+                      final selected = _advCategoryIds.contains(c.id);
+                      final isChild = c.parentId != null && c.parentId!.isNotEmpty && c.parentId != '0';
+                      return CheckboxListTile(
+                        value: selected,
+                        onChanged: (v) {
+                          setPickerState(() {
+                            if (v == true) {
+                              _advCategoryIds = [..._advCategoryIds, c.id];
+                            } else {
+                              _advCategoryIds = _advCategoryIds.where((id) => id != c.id).toList();
+                            }
+                          });
+                          setSheetState(() {});
+                          setState(() {});
+                        },
+                        contentPadding: EdgeInsets.only(left: isChild ? 32 : 8, right: 8),
+                        title: Text(tCat(context, c.name), style: TextStyle(fontSize: 15, fontWeight: isChild ? FontWeight.w400 : FontWeight.w600)),
+                        secondary: Icon(categoryIconFor(c, allCategories: store.categories), color: c.type == 'income' ? AppColors.income : AppColors.expense, size: 20),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        dense: true,
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    Future<void>.delayed(const Duration(milliseconds: 400), () {
+      searchCtrl.dispose();
+    });
+  }
+
+  Future<void> _showAccountPicker(BuildContext context, FinanceStore store, void Function(void Function()) setSheetState) async {
     final searchCtrl = TextEditingController();
     showModalBottomSheet(
       context: context,
@@ -467,7 +807,28 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
     );
   }
 
-  void _showTagPicker(BuildContext context, List<String> tags, void Function(void Function()) setSheetState) {
+  /// Выбор метки: обычные теги, проекты и контрагенты в одном списке.
+  /// Разрезы — те же метки, просто с дополнительной записью в `group_tags`.
+  Future<void> _showTagPicker(
+    BuildContext context,
+    List<String> tags,
+    void Function(void Function()) setSheetState,
+  ) async {
+    final repo = context.read<DimensionsRepository>();
+    final projectNames = <String>{};
+    final contractorNames = <String>{};
+    try {
+      for (final d in await repo.get(type: DimensionType.project)) {
+        projectNames.add(d.name);
+      }
+      for (final d in await repo.get(type: DimensionType.contractor)) {
+        contractorNames.add(d.name);
+      }
+    } catch (_) {
+      // Справочники могут быть недоступны — тогда просто показываем все теги.
+    }
+    if (!mounted || !context.mounted) return;
+
     final searchCtrl = TextEditingController();
     showModalBottomSheet(
       context: context,
@@ -477,6 +838,29 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
         builder: (ctx, setPickerState) {
           final q = searchCtrl.text.toLowerCase();
           final filtered = q.isEmpty ? tags : tags.where((t) => t.toLowerCase().contains(q)).toList();
+          final groups = <({String title, List<String> items})>[
+            (title: context.tr('filters.tags_projects'),
+             items: filtered.where(projectNames.contains).toList()),
+            (title: context.tr('filters.tags_contractors'),
+             items: filtered.where(contractorNames.contains).toList()),
+            (title: context.tr('filters.tag'),
+             items: filtered.where((t) => !projectNames.contains(t) && !contractorNames.contains(t)).toList()),
+          ];
+
+          Widget tile(String t) => ListTile(
+                leading: Icon(Icons.label,
+                    color: _advTagName == t ? AppColors.primary : AppColors.textSecondaryFor(context)),
+                title: Text(t,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: _advTagName == t ? FontWeight.w600 : FontWeight.w400)),
+                trailing: _advTagName == t ? Icon(Icons.check, color: AppColors.primary) : null,
+                onTap: () {
+                  setPickerState(() => _advTagName = _advTagName == t ? null : t);
+                  setSheetState(() {});
+                  Navigator.pop(ctx);
+                },
+              );
+
           return DraggableScrollableSheet(
             initialChildSize: 0.6,
             minChildSize: 0.3,
@@ -499,33 +883,30 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
                   ),
                 ),
                 Expanded(
-                  child: ListView.builder(
+                  child: ListView(
                     controller: scrollCtrl,
-                    itemCount: filtered.length + 1,
-                    itemBuilder: (_, i) {
-                      if (i == 0) {
-                        return ListTile(
-                          leading: Icon(Icons.clear, color: AppColors.danger),
-                          title: Text(context.tr('filters.all_tags'), style: const TextStyle(fontSize: 15)),
-                          onTap: () {
-                            setPickerState(() => _advTagName = null);
-                            setSheetState(() {});
-                          Navigator.pop(ctx);
-                        },
-                      );
-                      }
-                      final t = filtered[i - 1];
-                      return ListTile(
-                        leading: Icon(Icons.label, color: _advTagName == t ? AppColors.primary : AppColors.textSecondaryFor(context)),
-                        title: Text(t, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: _advTagName == t ? FontWeight.w600 : FontWeight.w400)),
-                        trailing: _advTagName == t ? Icon(Icons.check, color: AppColors.primary) : null,
+                    children: [
+                      ListTile(
+                        leading: Icon(Icons.clear, color: AppColors.danger),
+                        title: Text(context.tr('filters.all_tags'), style: const TextStyle(fontSize: 15)),
                         onTap: () {
-                          setPickerState(() => _advTagName = _advTagName == t ? null : t);
+                          setPickerState(() => _advTagName = null);
                           setSheetState(() {});
                           Navigator.pop(ctx);
                         },
-                      );
-                    },
+                      ),
+                      for (final group in groups)
+                        if (group.items.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                            child: Text(group.title,
+                                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textSecondaryFor(context))),
+                          ),
+                          for (final t in group.items) tile(t),
+                        ],
+                    ],
                   ),
                 ),
               ],
@@ -646,6 +1027,57 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
                         const SizedBox(height: 20),
                       ],
 
+                      Text(context.tr('operations.category'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+                      const SizedBox(height: 8),
+                      GestureDetector(
+                        onTap: () => _showCategoryPicker(context, store, setSheetState),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardFor(context),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _advCategoryIds.isEmpty ? AppColors.borderFor(context) : AppColors.primary),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.category_outlined, size: 18, color: _advCategoryIds.isEmpty ? AppColors.textSecondaryFor(context) : AppColors.primary),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  _advCategoryIds.isEmpty
+                                      ? context.tr('filters.all_categories')
+                                      : _advCategoryIds.map((id) => store.categories.where((c) => c.id == id).firstOrNull?.name ?? id).join(', '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: _advCategoryIds.isEmpty ? AppColors.textSecondaryFor(context) : AppColors.textFor(context)),
+                                ),
+                              ),
+                              Icon(Icons.unfold_more, size: 18, color: AppColors.textSecondaryFor(context)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      _dimensionFilterField(
+                        context,
+                        label: '${context.tr('business.dimension.project')} (${kDimensionGroupsByType[DimensionType.project]!.map((g) => context.tr(g.labelKey)).join(', ')})',
+                        icon: Icons.folder_outlined,
+                        selectedIds: _advProjectIds,
+                        type: DimensionType.project,
+                        setSheetState: setSheetState,
+                      ),
+                      const SizedBox(height: 20),
+                      _dimensionFilterField(
+                        context,
+                        label: '${context.tr('business.dimension.contractor')} (${kDimensionGroupsByType[DimensionType.contractor]!.map((g) => context.tr(g.labelKey)).join(', ')})',
+                        icon: Icons.people_outline,
+                        selectedIds: _advContractorIds,
+                        type: DimensionType.contractor,
+                        setSheetState: setSheetState,
+                      ),
+                      const SizedBox(height: 20),
+
                       Text(context.tr('filters.period'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
                       const SizedBox(height: 8),
                       Row(
@@ -750,7 +1182,13 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
         ),
         );
       },
-    );
+    ).whenComplete(() {
+      Future<void>.delayed(const Duration(milliseconds: 400), () {
+        amountFromCtrl.dispose();
+        amountToCtrl.dispose();
+        commentCtrl.dispose();
+      });
+    });
   }
 
   Widget _dateTile(BuildContext context, String label, DateTime? value, ValueChanged<DateTime?> onChanged) {

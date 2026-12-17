@@ -6,10 +6,10 @@ import '../../components/common/progress_bar.dart';
 import '../../components/common/screen_hint.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../components/home/fin_health_card.dart';
+import '../../components/home/promo_banner.dart';
 import '../../components/common/app_logo.dart';
 import '../../store/finance_store.dart';
 import '../../models/financial_event.dart';
-import '../../models/home_modules_prefs.dart';
 import '../../theme/theme.dart';
 import '../../utils/calc.dart';
 import '../../utils/format.dart';
@@ -20,6 +20,9 @@ import '../../utils/translate_category.dart';
 import '../../utils/category_icons.dart';
 import '../../utils/planned_event_title.dart';
 import '../../components/common/simple_pie_chart.dart';
+import '../../business/business_home_section.dart';
+import '../../business/business_mode.dart';
+import '../../components/charts/monthly_trend_chart.dart';
 import '../../store/planned_payment_store.dart';
 import '../../services/currency_rate_service.dart';
 import '../accounts/add_account_screen.dart';
@@ -42,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final businessMode = context.watch<BusinessMode>().enabled;
     return Consumer2<FinanceStore, PlannedPaymentStore>(
       builder: (context, store, plannedPayments, _) {
         if (!_plannedSynced) {
@@ -50,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
             plannedPayments.syncFromServer();
           });
         }
-        if (!_goalsSynced) {
+        if (!_goalsSynced && !businessMode) {
           _goalsSynced = true;
           WidgetsBinding.instance.addPostFrameCallback((_) {
             store.refreshGoals();
@@ -64,7 +68,6 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         final indicators = store.finHealth;
         final accountType = store.currentUser?.accountType ?? 'individual';
-        final modules = context.watch<HomeModulesPrefs>();
 
         return ScreenScaffold(
           title: '',
@@ -121,24 +124,38 @@ class _HomeScreenState extends State<HomeScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ScreenHint(hintId: 'home', text: context.tr('hints.home')),
-              _buildBalanceBanner(context, store),
-              const SizedBox(height: 16),
-              if (accountType == 'entrepreneur') ...[
-                _buildProfitLossSection(context, store),
+              if (businessMode) ...[
+                // Бизнес-режим: страница начинается с зелёной карты баланса;
+                // шапка с именем/тарифом и баннер мокапа убраны по правке.
+                _buildBalanceBanner(context, store),
                 const SizedBox(height: 16),
-                _buildAccountsSection(context, store),
-                const SizedBox(height: 16),
-              ],
-              if (modules.isVisible(HomeModule.finHealth)) ...[
                 FinHealthCard(indicators: indicators),
                 const SizedBox(height: 16),
+                const BusinessBudgetSummary(),
+                const SizedBox(height: 12),
+                const BusinessTopProjectsCard(),
+                const SizedBox(height: 12),
+                _buildRatesSection(context, store),
+                _buildUpcomingPaymentsSection(context, plannedPayments, store),
+                const MonthlyTrendChart(titleKey: 'business.year_chart', netLabelKey: 'business.profit'),
+              ] else ...[
+                _buildBalanceBanner(context, store),
+                const SizedBox(height: 16),
+                if (accountType == 'entrepreneur') ...[
+                  _buildProfitLossSection(context, store),
+                  const SizedBox(height: 16),
+                  _buildAccountsSection(context, store),
+                  const SizedBox(height: 16),
+                ],
+                FinHealthCard(indicators: indicators),
+                const SizedBox(height: 16),
+                _buildRatesSection(context, store),
+                _buildRecommendationsSection(context, store),
+                _buildUpcomingPaymentsSection(context, plannedPayments, store),
+                _buildBudgetsSection(context, store),
+                _buildGoalsSection(context, store),
+                _buildReportsSection(context, store),
               ],
-              if (modules.isVisible(HomeModule.rates)) _buildRatesSection(context, store),
-              if (modules.isVisible(HomeModule.recommendations)) _buildRecommendationsSection(context, store),
-              if (modules.isVisible(HomeModule.upcoming)) _buildUpcomingPaymentsSection(context, plannedPayments, store),
-              if (modules.isVisible(HomeModule.budgets)) _buildBudgetsSection(context, store),
-              if (modules.isVisible(HomeModule.goals)) _buildGoalsSection(context, store),
-              if (modules.isVisible(HomeModule.reports)) _buildReportsSection(context, store),
             ],
           ),
         );
@@ -147,6 +164,18 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBalanceBanner(BuildContext context, FinanceStore store) {
+    final profileId = store.authService.userId ?? 'guest';
+    if (testPromoAd.enabled &&
+        !PromoStorage.isDismissed(profileId, testPromoAd.id) &&
+        testPromoAd.safeUri != null) {
+      return PromoBanner(
+        ad: testPromoAd,
+        onDismiss: () async {
+          await PromoStorage.dismiss(profileId, testPromoAd.id);
+          if (mounted) setState(() {});
+        },
+      );
+    }
     final savings = store.monthIncome - store.monthExpense;
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen())),
@@ -166,21 +195,31 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
             const SizedBox(height: 4),
             store.balanceLoaded
-                ? Text(formatMoney(store.moneyBalance, currency: store.displayCurrency), style: TextStyle(color: Colors.white, fontSize: 33, fontWeight: FontWeight.w700))
+                ? FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(formatMoney(store.moneyBalance, currency: store.displayCurrency), maxLines: 1, style: const TextStyle(color: Colors.white, fontSize: 33, fontWeight: FontWeight.w700)),
+                  )
                 : const SizedBox(height: 33, child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white54, strokeWidth: 2)))),
             const SizedBox(height: 8),
             Row(children: [
               Text(context.tr('home.capital'), style: const TextStyle(color: Colors.white60, fontSize: 13)),
               const Spacer(),
               store.balanceLoaded
-                  ? Text(formatMoney(store.totalBalance, currency: store.displayCurrency), style: const TextStyle(color: Colors.white60, fontSize: 15, fontWeight: FontWeight.w600))
+                  ? Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(formatMoney(store.totalBalance, currency: store.displayCurrency), maxLines: 1, style: const TextStyle(color: Colors.white60, fontSize: 15, fontWeight: FontWeight.w600)),
+                      ),
+                    )
                   : const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white54, strokeWidth: 2)),
             ]),
             const SizedBox(height: 12),
             Row(children: [
-              _statLine(context.tr('home.income'), store.fmt(store.monthIncome), AppColors.success),
+              Expanded(child: _statLine(context.tr('home.income'), store.fmt(store.monthIncome), AppColors.success)),
               const SizedBox(width: 12),
-              _statLine(context.tr('home.expense'), store.fmt(store.monthExpense), AppColors.expense, alignment: Alignment.centerRight),
+              Expanded(child: _statLine(context.tr('home.expense'), store.fmt(store.monthExpense), AppColors.expense, alignment: Alignment.centerRight)),
             ]),
             const SizedBox(height: 8),
             Row(children: [_statLine(context.tr('home.profit'), store.fmt(savings), Colors.white)]),
@@ -191,16 +230,14 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _statLine(String label, String amount, Color color, {Alignment alignment = Alignment.centerLeft}) {
-    return Expanded(
-      child: Align(
-        alignment: alignment,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-          const SizedBox(height: 4),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
-            child: Text(amount, style: TextStyle(color: color == Colors.white ? AppColors.text : Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
-        ]),
-      ),
+    return Align(
+      alignment: alignment,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        const SizedBox(height: 4),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(20)),
+          child: Text(amount, style: TextStyle(color: color == Colors.white ? AppColors.text : Colors.white, fontSize: 14, fontWeight: FontWeight.w600))),
+      ]),
     );
   }
 
@@ -298,7 +335,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final allowed = store.allowedCurrencyCodes.toSet();
     final codes = allowed.where((c) => c != 'RUB' && c != base && store.rates.containsKey(c)).toList();
     if (base != 'RUB' && allowed.contains('RUB')) codes.insert(0, 'RUB');
-    if (base != 'RUB') codes.insert(0, 'RUB');
     if (codes.isEmpty || store.rates.isEmpty) {
       if (store.ratesUpdatedAt != null) return const SizedBox.shrink();
       return AppCard(
@@ -323,17 +359,7 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(context.tr('home.currency_rates'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                GestureDetector(
-                  onTap: () => _showCurrencyPicker(context, store),
-                  child: Icon(Icons.tune, size: 20, color: AppColors.textSecondaryFor(context)),
-                ),
-                const SizedBox(width: 12),
-                _currencyDropdown(context, store),
-              ],
-            ),
+            _currencyDropdown(context, store),
           ],
         ),
         const SizedBox(height: 8),
@@ -424,110 +450,6 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
-  }
-
-  void _showCurrencyPicker(BuildContext context, FinanceStore store) {
-    final allCodes = store.rates.keys.where((c) => c != 'RUB').toList()..sort();
-    final selected = List<String>.from(store.watchedCurrencies.where((c) => c != 'RUB'));
-    String search = '';
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setInnerState) {
-          final filtered = search.isEmpty
-              ? allCodes
-              : allCodes.where((c) {
-                  final q = search.toLowerCase();
-                  return c.toLowerCase().contains(q) || _currencyName(context, store, c).toLowerCase().contains(q);
-                }).toList();
-          return AlertDialog(
-            title: Text(context.tr('home.select_currencies'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
-            content: SizedBox(
-              width: double.maxFinite,
-              height: MediaQuery.of(context).size.height * 0.6,
-              child: Column(
-                children: [
-                  TextField(
-                    decoration: InputDecoration(
-                      hintText: context.tr('common.search'),
-                      prefixIcon: const Icon(Icons.search, size: 20),
-                      isDense: true,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    ),
-                    onChanged: (v) => setInnerState(() => search = v),
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (ctx, i) {
-                        final code = filtered[i];
-                        final sym = currencySymbol(code);
-                        final hasRealSymbol = sym != code;
-                        return CheckboxListTile(
-                          value: selected.contains(code),
-                          title: Row(
-                            children: [
-                              if (hasRealSymbol) ...[
-                                Text(sym, style: Theme.of(context).textTheme.bodyLarge!),
-                                const SizedBox(width: 8),
-                              ],
-                              Text(code, style: const TextStyle(fontSize: 16)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                   _currencyName(context, store, code),
-                                  style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.textSecondaryFor(context)),
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 1,
-                                ),
-                              ),
-                            ],
-                          ),
-                          onChanged: (v) {
-                            setInnerState(() {
-                              if (v == true) {
-                                selected.add(code);
-                              } else {
-                                selected.remove(code);
-                              }
-                            });
-                          },
-                          activeColor: AppColors.primary,
-                          controlAffinity: ListTileControlAffinity.trailing,
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: Text(context.tr('common.cancel')),
-              ),
-              FilledButton(
-                onPressed: () {
-                  store.setWatchedCurrencies(['RUB', ...selected]);
-                  Navigator.pop(ctx);
-                },
-                child: Text(context.tr('common.save')),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  String _currencyName(BuildContext context, FinanceStore store, String code) {
-    const keys = {'RUB': 'currency.rub_name', 'USD': 'currency.usd_name', 'EUR': 'currency.eur_name', 'GBP': 'currency.gbp_name', 'CHF': 'currency.chf_name', 'CNY': 'currency.cny_name', 'JPY': 'currency.jpy_name', 'BYN': 'currency.byn_name', 'UAH': 'currency.uah_name', 'KZT': 'currency.kzt_name', 'PLN': 'currency.pln_name', 'CZK': 'currency.czk_name', 'SEK': 'currency.sek_name', 'NOK': 'currency.nok_name'};
-    final key = keys[code];
-    if (key != null) return context.tr(key);
-    final cur = store.currencies.where((c) => currencyIdToCode[c['id']?.toString()] == code || c['symbol']?.toString() == code).firstOrNull;
-    return cur?['name']?.toString() ?? code;
   }
 
   Widget _buildRecommendationsSection(BuildContext context, FinanceStore store) {
@@ -814,7 +736,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(store.fmt(e.amount), maxLines: 1, softWrap: false, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w700, color: amountColor)),
+              Text(store.fmtPlanned(e.amount, accountId: e.accountId, date: _fmtDate(displayDate)), maxLines: 1, softWrap: false, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w700, color: amountColor)),
             ],
           ),
         ),
@@ -824,6 +746,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _fmtDate(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  /// Бизнес-версия блока «Отчёты» на главном экране: вместо личного пайчарта
+  /// по категориям — доходы/расходы по разрезу и переход в R1–R12.
   Widget _buildReportsSection(BuildContext context, FinanceStore store) {
     final now = DateTime.now();
     final monthOps = store.operations.where((o) => !o.isDeleted && store.isInMonth(o.date, now)).toList();

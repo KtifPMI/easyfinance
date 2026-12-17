@@ -6,6 +6,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:workmanager/workmanager.dart';
 import 'navigation/app_router.dart';
+import 'business/business_mode.dart';
+import 'business/data/dimensions_repository.dart';
+import 'business/data/dimensions_repository_provider.dart';
+import 'business/data/orgs_api_repository.dart';
+import 'business/data/reports_api_repository.dart';
+import 'components/home/promo_banner.dart';
 import 'config.dart';
 import 'models/home_modules_prefs.dart';
 import 'services/api_client.dart';
@@ -70,15 +76,43 @@ void main() async {
   showKopeks = prefs.getBool('easyfinance_show_kopeks') ?? true;
   showKopeksInOps = prefs.getBool('easyfinance_show_kopeks_ops') ?? true;
   showKopeksInReports = prefs.getBool('easyfinance_show_kopeks_reports') ?? true;
+  await PromoStorage.prewarm();
+
+  // Мокап бизнес-аккаунта: переключатель только в этой ветке (ТЗ v3, п. 5.1.2
+  // запрещает его в проде — там режим определяется по account_type из users.get).
+  final businessMode = BusinessMode();
+  await businessMode.load();
+
+  // Единый экземпляр магазина: он же источник account_type для BusinessMode.
+  final financeStore = _createFinanceStore(authService: authService, apiClient: apiClient, plannedPayments: plannedPaymentStore);
+
+  // Один репозиторий разрезов на всё приложение: мок или API —
+  // решает флаг сборки BUSINESS_MOCK.
+  final dimensionsRepository = createDimensionsRepository(apiClient);
+  final reportsRepository = ReportsApiRepository(apiClient);
+  final orgsRepository = OrgsApiRepository(apiClient);
+
+  // ТЗ 5.1.2: в проде бизнес-режим включается по account_type, а не тумблером.
+  void syncBusinessMode() => businessMode.setAccountType(
+        financeStore.currentUser?.accountType ?? 'individual',
+        multiId: financeStore.currentUser?.multiId ?? 0,
+        serverEnabled: financeStore.currentUser?.businessEnabled ?? true,
+      );
+  financeStore.addListener(syncBusinessMode);
+  syncBusinessMode();
 
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => _createFinanceStore(authService: authService, apiClient: apiClient, plannedPayments: plannedPaymentStore)),
+        ChangeNotifierProvider(create: (_) => financeStore),
         ChangeNotifierProvider.value(value: localeStore),
         ChangeNotifierProvider.value(value: plannedPaymentStore),
         ChangeNotifierProvider.value(value: themeStore),
         ChangeNotifierProvider(create: (_) => HomeModulesPrefs()),
+        ChangeNotifierProvider.value(value: businessMode),
+        Provider<DimensionsRepository>.value(value: dimensionsRepository),
+        Provider<ReportsApiRepository>.value(value: reportsRepository),
+        Provider<OrgsApiRepository>.value(value: orgsRepository),
       ],
       child: EasyLocalization(
         supportedLocales: const [

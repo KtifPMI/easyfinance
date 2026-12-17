@@ -67,6 +67,54 @@ class PlannedPaymentStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Демо-набор «ближайших операций» для входа в демо-режим: несколько
+  /// ближайших доходов и расходов, чтобы виджет «Предстоящие платежи» на
+  /// главной и календарь были наполнены без сервера.
+  Future<void> seedDemo(String Function(String key) tr) async {
+    final now = DateTime.now();
+    DateTime at(int daysAhead) => DateTime(now.year, now.month, now.day + daysAhead, 12);
+    _events = [
+      FinancialEvent(
+        id: 'demo-pp-client',
+        title: tr('demo.pp.client'),
+        date: at(2).toIso8601String(),
+        amount: 45000,
+        type: 'income',
+        accountId: 'a3',
+        categoryId: '551145672',
+      ),
+      FinancialEvent(
+        id: 'demo-pp-rent',
+        title: tr('demo.pp.rent'),
+        date: at(5).toIso8601String(),
+        amount: 30000,
+        type: 'expense',
+        accountId: 'a3',
+        categoryId: '551145661',
+      ),
+      FinancialEvent(
+        id: 'demo-pp-comms',
+        title: tr('demo.pp.comms'),
+        date: at(8).toIso8601String(),
+        amount: 2500,
+        type: 'expense',
+        accountId: 'a2',
+        categoryId: '551145675',
+      ),
+      FinancialEvent(
+        id: 'demo-pp-salary',
+        title: tr('demo.pp.salary'),
+        date: at(11).toIso8601String(),
+        amount: 95000,
+        type: 'income',
+        accountId: 'a3',
+        categoryId: '551145678',
+      ),
+    ];
+    await save();
+    notifyListeners();
+  }
+
   /// Fetches planned payments from the API v2 and rebuilds server-backed events.
   ///
   /// The server returns every repeat occurrence as a separate entry (sharing a
@@ -216,6 +264,9 @@ class PlannedPaymentStore extends ChangeNotifier {
     final repeatRawNum = int.tryParse(repeatRaw ?? '');
     final period = repeatRaw == '1' ? 0 : (everyDay ?? 0);
 
+    int? asInt(dynamic v) => v == null ? null : int.tryParse(v.toString());
+    final projectId = asInt(first['project_id'] ?? (first['project'] is Map ? (first['project'] as Map)['id'] : null));
+    final contractorId = asInt(first['contractor_id'] ?? (first['contractor'] is Map ? (first['contractor'] as Map)['id'] : null));
     return FinancialEvent(
       id: key,
       title: first['comment']?.toString() ?? '',
@@ -231,6 +282,10 @@ class PlannedPaymentStore extends ChangeNotifier {
       toAccountId: first['transfer_account_id']?.toString(),
       categoryId: first['category_id']?.toString(),
       tags: first['tags']?.toString(),
+      projectId: projectId,
+      projectName: first['project_name']?.toString() ?? (first['project'] is Map ? (first['project'] as Map)['name']?.toString() : null),
+      contractorId: contractorId,
+      contractorName: first['contractor_name']?.toString() ?? (first['contractor'] is Map ? (first['contractor'] as Map)['name']?.toString() : null),
       repeatMode: period,
       serverId: serverId,
       chain: chain,
@@ -386,6 +441,10 @@ class PlannedPaymentStore extends ChangeNotifier {
     toAccountId: e.toAccountId,
     categoryId: e.categoryId,
     tags: e.tags,
+    projectId: e.projectId,
+    projectName: e.projectName,
+    contractorId: e.contractorId,
+    contractorName: e.contractorName,
     repeatMode: e.repeatMode,
     serverId: e.serverId,
     chain: e.chain,
@@ -413,6 +472,10 @@ class PlannedPaymentStore extends ChangeNotifier {
     toAccountId: e.toAccountId,
     categoryId: e.categoryId,
     tags: e.tags,
+    projectId: e.projectId,
+    projectName: e.projectName,
+    contractorId: e.contractorId,
+    contractorName: e.contractorName,
     repeatMode: e.repeatMode,
     serverId: serverId ?? e.serverId,
     chain: chain ?? e.chain,
@@ -470,6 +533,8 @@ class PlannedPaymentStore extends ChangeNotifier {
           ? '1'
           : (e.repeatCount != null && e.repeatCount! > 0 ? e.repeatCount.toString() : '0'),
       if (e.weekDays != null) 'week_days': e.weekDays,
+      'project_id': (e.projectId ?? 0).toString(),
+      'contractor_id': (e.contractorId ?? 0).toString(),
     };
   }
 

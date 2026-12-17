@@ -9,6 +9,7 @@ import '../../components/common/screen_scaffold.dart';
 import '../../services/csv_export_service.dart';
 import '../../services/api_client.dart';
 import '../../store/finance_store.dart';
+import '../../business/business_mode.dart';
 import '../../store/locale_store.dart';
 import '../../store/planned_payment_store.dart';
 import '../../store/theme_store.dart';
@@ -76,26 +77,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isMultiUser = context.watch<BusinessMode>().isMultiUser;
     return ScreenScaffold(
       title: context.tr('settings.title'),
       showLogo: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _profileSection(context),
-          const SizedBox(height: 8),
+          if (isMultiUser)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, size: 18, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(context.tr('business.team.settings_limit_v2'),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: AppColors.textSecondaryFor(context))),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          if (!isMultiUser) _profileSection(context),
+          if (!isMultiUser) const SizedBox(height: 8),
           Text(context.tr('settings.app_section'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondaryFor(context))),
           const SizedBox(height: 8),
           _langItem(context),
           _darkModeItem(context),
           _pinItem(context),
           _amountFormatItem(context),
-          _myCurrenciesItem(context),
+          if (!isMultiUser) _myCurrenciesItem(context),
           _postOpAnalysisItem(context),
           _startScreenItem(context),
           _infoItem(context.tr('settings.about'), 'v$_appVersion'),
           _exportItem(context),
-          _homeScreenItem(context),
+          if (!isMultiUser) _homeScreenItem(context),
           _supportItem(context),
           _divider(),
           Padding(
@@ -119,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          _deleteAccountItem(context),
+          if (!isMultiUser) _deleteAccountItem(context),
           const SizedBox(height: 32),
           const Center(child: AppLogo(height: 32)),
           const SizedBox(height: 16),

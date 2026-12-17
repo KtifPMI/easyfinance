@@ -16,6 +16,12 @@ class Operation {
   final bool isPending;
   final String? clientId;
   final String? updatedAt;
+  /// 0 — владелец аккаунта, >0 — id сотрудника.
+  final int multiId;
+
+  /// Разрезы операции: приходят из `operations.get` полями `contractor` /
+  /// `project` (этап 1 бизнес-API). `null`, пока привязки нет.
+  final DimensionLink? dimensions;
 
   Operation({
     required this.id,
@@ -33,6 +39,8 @@ class Operation {
     this.isPending = false,
     this.clientId,
     this.updatedAt,
+    this.multiId = 0,
+    this.dimensions,
   });
 
   Operation copyWith({
@@ -45,6 +53,8 @@ class Operation {
     String? clientId,
     String? categoryId,
     String? updatedAt,
+    int? multiId,
+    DimensionLink? dimensions,
   }) =>
       Operation(
         id: id ?? this.id,
@@ -62,6 +72,8 @@ class Operation {
         isPending: isPending ?? this.isPending,
         clientId: clientId ?? this.clientId,
         updatedAt: updatedAt ?? this.updatedAt,
+        multiId: multiId ?? this.multiId,
+        dimensions: dimensions ?? this.dimensions,
       );
 
   Map<String, dynamic> toJson() => {
@@ -71,7 +83,8 @@ class Operation {
     'date': date, 'account_id': accountId,
     'to_account_id': toAccountId, 'category_id': categoryId,
     'comment': comment, 'tags': tags, 'is_deleted': isDeleted, 'is_pending': isPending,
-    'updated_at': updatedAt,
+    'updated_at': updatedAt, 'multi_id': multiId,
+    if (dimensions != null) 'dimensions': dimensions!.toJson(),
     if (clientId != null) 'client_id': clientId,
   };
 
@@ -91,6 +104,10 @@ class Operation {
     isPending: json['is_pending'] == true,
     clientId: json['client_id']?.toString(),
     updatedAt: json['updated_at'] == null ? null : json['updated_at'].toString().replaceFirst(' ', 'T'),
+    multiId: int.tryParse(json['multi_id']?.toString() ?? '0') ?? 0,
+    dimensions: json['dimensions'] is Map
+        ? DimensionLink.fromJson(json['dimensions'].cast<String, dynamic>())
+        : null,
   );
 
   factory Operation.fromJson(Map<String, dynamic> json) {
@@ -113,6 +130,8 @@ class Operation {
       isDeleted: json['deleted_at'] != null || json['state']?.toString() == '2',
       clientId: json['client_id']?.toString(),
       updatedAt: (json['updated_at']?.toString() ?? json['changed_at']?.toString())?.replaceFirst(' ', 'T'),
+      multiId: int.tryParse(json['multi_id']?.toString() ?? '0') ?? 0,
+      dimensions: DimensionLink.fromJson(json),
     );
   }
 
@@ -133,4 +152,35 @@ class Operation {
     final v = double.tryParse(amount) ?? 0;
     return v.abs();
   }
+}
+
+/// Разрезы операции, приходящие от `operations.get` (этап 1 бизнес-API).
+/// Пока сервер их не отдаёт — все поля `null`, это нормально.
+class DimensionLink {
+  final int? contractorId;
+  final String? contractorName;
+  final int? projectId;
+  final String? projectName;
+
+  const DimensionLink({this.contractorId, this.contractorName, this.projectId, this.projectName});
+
+  factory DimensionLink.fromJson(Map<String, dynamic> json) {
+    final contractor = json['contractor'] as Map<String, dynamic>?;
+    final project = json['project'] as Map<String, dynamic>?;
+    if (contractor == null && project == null) return const DimensionLink();
+    int? asInt(dynamic v) => v is int ? v : (v is String ? int.tryParse(v) : null);
+    return DimensionLink(
+      contractorId: asInt(contractor?['id']),
+      contractorName: contractor?['name']?.toString(),
+      projectId: asInt(project?['id']),
+      projectName: project?['name']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        if (contractorId != null)
+          'contractor': {'id': contractorId, 'name': contractorName},
+        if (projectId != null)
+          'project': {'id': projectId, 'name': projectName},
+      };
 }

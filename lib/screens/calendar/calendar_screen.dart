@@ -155,6 +155,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
         return ScreenScaffold(
           title: context.tr('calendar.title'),
+          // child сам управляет скроллом (SingleChildScrollView).
+          scrollable: false,
           showBackButton: widget.showBackButton,
           floatingActionButton: FloatingActionButton(
             heroTag: null,
@@ -163,10 +165,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 : null),
             child: const Icon(Icons.event),
           ),
-          // The page scrolls as a whole: on small screens the hint +
-          // calendar grid used to consume the whole fixed viewport
-          // (`scrollable: false`), pushing the operations list below the
-          // bottom edge where it could not be reached at all.
+          // Страница листается целиком: на маленьких экранах сетка календаря
+          // не должна вытеснять список операций за нижнюю границу (v159 fix).
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 80),
             child: Column(
@@ -235,7 +235,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final headerStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textSecondaryFor(context));
     final hasPlanned = plannedItems.isNotEmpty;
     final hasOps = monthOps.isNotEmpty;
-
+    // Внутри общего SingleChildScrollView нельзя использовать вложенный ListView —
+    // он перехватывает скролл. Собираем список обычным Column (как в v159).
     final children = <Widget>[];
     if (hasPlanned) {
       children.add(Padding(
@@ -255,10 +256,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         children.add(_operationTile(context, store, op));
       }
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
-    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: children);
   }
 
   Widget _buildDayEvents(BuildContext context, FinanceStore store, List<Operation> ops, List<FinancialEvent> planned) {
@@ -475,8 +473,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
       // existing planned operation as accepted — creating it here too would
       // duplicate it.
       final now = DateTime.now();
+      final clientId = now.microsecondsSinceEpoch.toString();
       final op = Operation(
-        id: DateTime.now().microsecondsSinceEpoch.toRadixString(36),
+        id: clientId,
+        clientId: clientId,
         type: e.type,
         amount: e.amount,
         date: e.date.isNotEmpty ? e.date : now.toIso8601String(),

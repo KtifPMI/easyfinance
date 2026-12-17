@@ -61,7 +61,6 @@ class _PinScreenState extends State<PinScreen> {
 
   Future<void> _setNewPin() async {
     final auth = context.read<FinanceStore>().authService;
-    final prefs = await SharedPreferences.getInstance();
     await auth.setPin(_pin);
     if (mounted) {
       Navigator.of(context).pop(true);

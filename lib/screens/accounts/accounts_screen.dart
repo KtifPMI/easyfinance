@@ -51,13 +51,18 @@ class _AccountsScreenState extends State<AccountsScreen> {
         return ScreenScaffold(
           title: context.tr('accounts.title'),
           showLogo: false,
+          // В child есть Expanded — он требует ограниченной высоты.
+          // ScreenScaffold по умолчанию оборачивает child в SingleChildScrollView
+          // (неограниченная высота) → RenderBox не разложен и экран пустой.
           scrollable: false,
           floatingActionButton: FloatingActionButton(
-            heroTag: null,
+            heroTag: 'accounts_add_fab',
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AddAccountScreen())),
             child: const Icon(Icons.add),
           ),
-          child: accounts.isEmpty && all.isNotEmpty
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 80),
+            child: accounts.isEmpty && all.isNotEmpty
               ? Center(child: Text(context.tr('common.no_results'), style: TextStyle(color: AppColors.textSecondaryFor(context))))
               : Column(
                   children: [
@@ -123,6 +128,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                       ),
                   ],
                 ),
+            ),
         );
       },
     );
