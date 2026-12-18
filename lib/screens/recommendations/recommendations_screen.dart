@@ -43,8 +43,9 @@ class RecommendationsScreen extends StatelessWidget {
                   icon = Icons.lightbulb_outline;
               }
 
-              final title = r.localizeTitle(context.tr(r.titleKey));
-              final desc = r.localizeDesc(context.tr(r.descKey));
+              final lang = context.locale.languageCode;
+              final title = r.localizeTitle(context.tr(r.titleKey), locale: lang);
+              final desc = r.localizeDesc(context.tr(r.descKey), locale: lang);
 
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),

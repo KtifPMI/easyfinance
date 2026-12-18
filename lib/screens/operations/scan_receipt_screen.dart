@@ -527,6 +527,7 @@ class _ScanReceiptScreenState extends State<ScanReceiptScreen> {
           Text(context.tr('scan.account'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _selectedAccountId,
             decoration: InputDecoration(
               filled: true, fillColor: AppColors.cardFor(context),
@@ -540,6 +541,7 @@ class _ScanReceiptScreenState extends State<ScanReceiptScreen> {
           Text(context.tr('scan.category'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _selectedCategoryId,
             decoration: InputDecoration(
               filled: true, fillColor: AppColors.cardFor(context),

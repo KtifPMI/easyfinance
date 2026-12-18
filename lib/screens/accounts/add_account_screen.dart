@@ -249,6 +249,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
           Text(context.tr('accounts.type'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
+            isExpanded: true,
             initialValue: _type,
             decoration: InputDecoration(
               filled: true, fillColor: AppColors.cardFor(context),
@@ -284,6 +285,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
           ),
           const SizedBox(height: 16),
           DropdownButtonFormField<int>(
+            isExpanded: true,
             initialValue: _state,
             decoration: InputDecoration(
               labelText: context.tr('accounts.state'),
@@ -344,6 +346,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<int>(
+                    isExpanded: true,
                     initialValue: _paymentDay,
                     decoration: InputDecoration(
                       labelText: context.tr('accounts.payment_day'),
@@ -428,6 +431,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   Widget _buildPaymentTypeDropdown(BuildContext context) {
     return DropdownButtonFormField<String>(
+      isExpanded: true,
       initialValue: _paymentType,
       decoration: InputDecoration(
         labelText: context.tr('accounts.payment_type'),

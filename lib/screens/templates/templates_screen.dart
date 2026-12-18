@@ -44,10 +44,10 @@ class TemplatesScreen extends StatelessWidget {
                         size: 20,
                       ),
                     ),
-                    title: Text(t.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+                    title: Text(t.name, maxLines: 2, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
                     subtitle: Text(
                       t.amount > 0 ? '$typeLabel В· ${store.fmt(t.amount)}' : typeLabel,
-                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context)),
                     ),
                     trailing: Row(
@@ -169,6 +169,7 @@ class _AddTemplateScreenState extends State<AddTemplateScreen> {
                   Text(context.tr('operations.account'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _accountId,
                     decoration: InputDecoration(
                       filled: true, fillColor: AppColors.cardFor(context),
@@ -182,6 +183,7 @@ class _AddTemplateScreenState extends State<AddTemplateScreen> {
                   Text(context.tr('operations.category'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
+                    isExpanded: true,
                     initialValue: _categoryId,
                     decoration: InputDecoration(
                       filled: true, fillColor: AppColors.cardFor(context),

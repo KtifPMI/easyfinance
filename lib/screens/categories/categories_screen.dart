@@ -187,7 +187,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tCat(context, p.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textFor(context))),
+                    Text(tCat(context, p.name), maxLines: 2, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w700, color: AppColors.textFor(context))),
                   ],
                 ),
               ),
@@ -240,7 +240,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tCat(context, c.name), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+                    Text(tCat(context, c.name), maxLines: 2, style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
                   ],
                 ),
               ),
@@ -312,11 +312,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                 Text(context.tr('categories.no_replacement'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context)))
               else
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   decoration: _ddDecoration(context, context.tr('categories.replacement_category')),
                   initialValue: replacementId,
                   items: candidates.map((x) => DropdownMenuItem<String>(
                     value: x.id,
-                    child: Text(tCat(context, x.name), overflow: TextOverflow.ellipsis),
+                    child: Text(tCat(context, x.name)),
                   )).toList(),
                   onChanged: (v) => setD(() => replacementId = v),
                 ),
@@ -402,7 +403,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                       DropdownMenuItem<String?>(value: null, child: Text(context.tr('categories.no_parent'))),
                       ...store.categories.where((c) => c.type == type && c.isDefault).map((c) => DropdownMenuItem<String?>(
                         value: c.id,
-                        child: Text(tCat(context, c.name), overflow: TextOverflow.ellipsis),
+                        child: Text(tCat(context, c.name)),
                       )),
                     ],
                     onChanged: (v) => setInner(() => parentId = v),
@@ -460,13 +461,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
   Widget _systemCategoryField(BuildContext context, FinanceStore store, String type, String? systemId, ValueChanged<String?> onChanged) {
     final candidates = _rootCategories(store, type);
     final items = candidates.isNotEmpty
-        ? candidates.map((c) => DropdownMenuItem<String?>(value: c.systemId, child: Text(c.name, overflow: TextOverflow.ellipsis))).toList()
+        ? candidates.map((c) => DropdownMenuItem<String?>(value: c.systemId, child: Text(c.name))).toList()
         : (systemCategories[type] ?? const <int, String>{})
             .entries
-            .map((e) => DropdownMenuItem<String?>(value: e.key.toString(), child: Text(e.value, overflow: TextOverflow.ellipsis)))
+            .map((e) => DropdownMenuItem<String?>(value: e.key.toString(), child: Text(e.value)))
             .toList();
     final values = <String?>{null, ...items.map((i) => i.value)};
     return DropdownButtonFormField<String?>(
+      isExpanded: true,
       initialValue: values.contains(systemId) ? systemId : null,
       decoration: _ddDecoration(context, context.tr('categories.system_category')),
       items: [
@@ -535,7 +537,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> with SingleTickerPr
                       DropdownMenuItem<String?>(value: null, child: Text(context.tr('categories.no_parent'))),
                       ...parentCats.map((c2) => DropdownMenuItem<String?>(
                         value: c2.id,
-                        child: Text(tCat(context, c2.name), overflow: TextOverflow.ellipsis),
+                        child: Text(tCat(context, c2.name)),
                       )),
                     ],
                     onChanged: (v) => setInner(() => parentId = v),

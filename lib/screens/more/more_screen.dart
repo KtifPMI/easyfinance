@@ -50,8 +50,8 @@ class MoreScreen extends StatelessWidget {
                   children: [
                     Icon(icon, color: AppColors.primary, size: 24),
                     const SizedBox(width: 16),
-                    Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
-                    const Spacer(),
+                    Expanded(child: Text(title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
+                    const SizedBox(width: 8),
                     Icon(Icons.chevron_right, color: AppColors.textSecondaryFor(context)),
                   ],
                 ),

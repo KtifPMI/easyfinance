@@ -198,10 +198,10 @@ class OperationDetailScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          SizedBox(
-            width: 120,
+          Flexible(
             child: Text(label, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
           ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(value, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, color: AppColors.textFor(context))),
           ),

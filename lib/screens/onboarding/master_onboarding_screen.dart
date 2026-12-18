@@ -501,7 +501,7 @@ class _MasterOnboardingScreenState extends State<MasterOnboardingScreen> {
                   children: [
                     Icon(t['icon'] as IconData, color: isSelected ? AppColors.primary : AppColors.textSecondary, size: 28),
                     const SizedBox(width: 16),
-                    Text(t['label'] as String, style: TextStyle(fontSize: 16, color: AppColors.textFor(context), fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal)),
+                    Expanded(child: Text(t['label'] as String, style: TextStyle(fontSize: 16, color: AppColors.textFor(context), fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal))),
                     const Spacer(),
                     Icon(
                       isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,

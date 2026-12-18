@@ -53,7 +53,7 @@ class SimpleBarChart extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(s.label, style: TextStyle(fontSize: 10, color: Colors.grey[600]), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(s.label, style: TextStyle(fontSize: 10, color: Colors.grey[600]), maxLines: 2),
                         const SizedBox(height: 4),
                       ],
                     ),
