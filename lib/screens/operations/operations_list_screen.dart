@@ -172,7 +172,7 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
         final grouped = groupByDay(ops);
         final items = <dynamic>[
           for (final entry in grouped) ...[
-            _DayHeader(entry.key),
+            _DayHeader(formatDayLabel(entry.key, context)),
             for (final op in entry.value) _OpItem(op),
           ],
         ];

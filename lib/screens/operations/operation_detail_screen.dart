@@ -45,7 +45,7 @@ class OperationDetailScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 _tagsCard(context, op),
               ],
-              const Spacer(),
+              const SizedBox(height: 16),
               _bottomActions(context, store, op),
             ],
           ),
