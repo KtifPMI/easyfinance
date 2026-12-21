@@ -767,6 +767,38 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
                       ),
                       const SizedBox(height: 20),
 
+                      Text(context.tr('operations.category'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+                      const SizedBox(height: 8),
+                      GestureDetector(
+                        onTap: () => _showCategoryPicker(context, store, setSheetState),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: AppColors.cardFor(context),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: _advCategoryIds.isEmpty ? AppColors.borderFor(context) : AppColors.primary),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(Icons.category_outlined, size: 18, color: _advCategoryIds.isEmpty ? AppColors.textSecondaryFor(context) : AppColors.primary),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  _advCategoryIds.isEmpty
+                                      ? context.tr('filters.all_categories')
+                                      : _advCategoryIds.map((id) => store.categories.where((c) => c.id == id).firstOrNull?.name ?? id).join(', '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: _advCategoryIds.isEmpty ? AppColors.textSecondaryFor(context) : AppColors.textFor(context)),
+                                ),
+                              ),
+                              Icon(Icons.unfold_more, size: 18, color: AppColors.textSecondaryFor(context)),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
                       if (store.accounts.length > 1) ...[
                         Text(context.tr('filters.account'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
                         const SizedBox(height: 8),
@@ -871,37 +903,6 @@ class _OperationsListScreenState extends State<OperationsListScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: _advTagName == null ? AppColors.textSecondaryFor(context) : AppColors.textFor(context)),
-                                ),
-                              ),
-                              Icon(Icons.unfold_more, size: 18, color: AppColors.textSecondaryFor(context)),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(context.tr('operations.category'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
-                      const SizedBox(height: 8),
-                      GestureDetector(
-                        onTap: () => _showCategoryPicker(context, store, setSheetState),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                          decoration: BoxDecoration(
-                            color: AppColors.cardFor(context),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: _advCategoryIds.isEmpty ? AppColors.borderFor(context) : AppColors.primary),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Icons.category_outlined, size: 18, color: _advCategoryIds.isEmpty ? AppColors.textSecondaryFor(context) : AppColors.primary),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  _advCategoryIds.isEmpty
-                                      ? context.tr('filters.all_categories')
-                                      : _advCategoryIds.map((id) => store.categories.where((c) => c.id == id).firstOrNull?.name ?? id).join(', '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: _advCategoryIds.isEmpty ? AppColors.textSecondaryFor(context) : AppColors.textFor(context)),
                                 ),
                               ),
                               Icon(Icons.unfold_more, size: 18, color: AppColors.textSecondaryFor(context)),
