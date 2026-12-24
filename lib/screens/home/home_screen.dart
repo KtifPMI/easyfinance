@@ -194,7 +194,7 @@ class _HomeScreenState extends State<HomeScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(context.tr('home.money'), style: TextStyle(color: Colors.white70, fontSize: 14)),
+              Expanded(child: Text(context.tr('home.money'), style: TextStyle(color: Colors.white70, fontSize: 14))),
               Icon(Icons.chevron_right, color: Colors.white54, size: 20),
             ]),
             const SizedBox(height: 4),
@@ -207,7 +207,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 : const SizedBox(height: 33, child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white54, strokeWidth: 2)))),
             const SizedBox(height: 8),
             Row(children: [
-              Text(context.tr('home.capital'), style: const TextStyle(color: Colors.white60, fontSize: 13)),
+              Expanded(child: Text(context.tr('home.capital'), style: const TextStyle(color: Colors.white60, fontSize: 13))),
               const Spacer(),
               store.balanceLoaded
                   ? Flexible(
@@ -362,7 +362,7 @@ class _HomeScreenState extends State<HomeScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(context.tr('home.currency_rates'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+            Expanded(child: Text(context.tr('home.currency_rates'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
             _currencyDropdown(context, store),
           ],
         ),
@@ -466,7 +466,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('home.recommendations'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('home.recommendations'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
               Icon(Icons.chevron_right, size: 20, color: AppColors.textSecondaryFor(context)),
             ],
           ),
@@ -486,9 +486,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(r.localizeTitle(context.tr(r.titleKey)), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textFor(context))),
+                      Text(r.localizeTitle(context.tr(r.titleKey), locale: context.locale.languageCode), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textFor(context))),
                       const SizedBox(height: 2),
-                      Text(r.localizeDesc(context.tr(r.descKey)), style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.textSecondaryFor(context))),
+                      Text(r.localizeDesc(context.tr(r.descKey), locale: context.locale.languageCode), style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.textSecondaryFor(context))),
                     ],
                   ),
                 ),
@@ -527,7 +527,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('home.month_budget'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('home.month_budget'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
               Icon(Icons.chevron_right, size: 20, color: AppColors.textSecondaryFor(context)),
             ],
           ),
@@ -559,7 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(context.tr('budget.planned'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
+                    Expanded(child: Text(context.tr('budget.planned'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context)))),
                     Text(store.fmt(totalPlanned), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600)),
                   ],
                 ),
@@ -567,7 +567,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(context.tr('budget.spent_total'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
+                    Expanded(child: Text(context.tr('budget.spent_total'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context)))),
                     Text(store.fmt(totalSpent), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600,
                       color: totalSpent > totalPlanned ? AppColors.expense : AppColors.textFor(context))),
                   ],
@@ -576,7 +576,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(context.tr('budget.remaining'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
+                    Expanded(child: Text(context.tr('budget.remaining'), style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context)))),
                     Text(store.fmt(totalRemaining), style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600,
                       color: totalRemaining < 0 ? AppColors.expense : AppColors.success)),
                   ],
@@ -608,7 +608,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('home.goals'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('home.goals'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
               Icon(Icons.chevron_right, size: 20, color: AppColors.textSecondaryFor(context)),
             ],
           ),
@@ -668,7 +668,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('home.upcoming_payments'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('home.upcoming_payments'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
               Icon(Icons.chevron_right, size: 20, color: AppColors.textSecondaryFor(context)),
             ],
           ),
@@ -790,7 +790,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('reports.title'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('reports.title'), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600, color: AppColors.textFor(context)))),
               Icon(Icons.chevron_right, size: 20, color: AppColors.textSecondaryFor(context)),
             ],
           ),

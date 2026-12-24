@@ -70,7 +70,7 @@ class GoalsListScreen extends StatelessWidget {
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                               decoration: BoxDecoration(color: AppColors.success.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(12)),
-                                              child: Text(context.tr('goals.achieved'), style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppColors.success, fontWeight: FontWeight.w600)),
+                                              child: Flexible(child: Text(context.tr('goals.achieved'), maxLines: 2, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppColors.success, fontWeight: FontWeight.w600))),
                                             ),
                                           ],
                                         ],

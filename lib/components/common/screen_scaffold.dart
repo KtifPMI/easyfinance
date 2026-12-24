@@ -115,8 +115,7 @@ class ScreenScaffold extends StatelessWidget {
         children: [
           Text(
             title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
             style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
           ),
           Positioned(left: 0, child: left),

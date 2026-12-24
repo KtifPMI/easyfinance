@@ -110,7 +110,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                                      children: [
                                        Icon(_archiveExpanded ? Icons.expand_less : Icons.expand_more, size: 20, color: AppColors.textSecondaryFor(context)),
                                        const SizedBox(width: 4),
-                                       Text(context.tr('accounts.hidden'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondaryFor(context))),
+                                       Expanded(child: Text(context.tr('accounts.hidden'), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondaryFor(context)))),
                                        const Spacer(),
                                         Text(formatMoney(hidden.fold<double>(0, (sum, a) => sum + CurrencyRateService.convert((_balances[a.id] ?? 0), a.currency, store.displayCurrency, store.rates)), currency: store.displayCurrency),
                                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondaryFor(context))),
@@ -164,9 +164,11 @@ class _AccountsScreenState extends State<AccountsScreen> {
       padding: const EdgeInsets.only(top: 8),
       child: Row(
         children: [
-          Text(
-            context.tr(labels[group] ?? ''),
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondaryFor(context)),
+          Expanded(
+            child: Text(
+              context.tr(labels[group] ?? ''),
+              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.textSecondaryFor(context)),
+            ),
           ),
           if (list.where((a) => a.includeInTotal).length > 1 && total != 0) ...[
             const SizedBox(width: 8),
@@ -207,7 +209,7 @@ class _AccountsScreenState extends State<AccountsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(a.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textFor(context))),
-                    Text(context.tr(accountTypeLabels[int.tryParse(_typeToId(a.type)) ?? 1] ?? 'accounts.type.cash'), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppColors.textSecondaryFor(context))),
+                    Text(context.tr(accountTypeLabels[int.tryParse(_typeToId(a.type)) ?? 1] ?? 'accounts.type.cash'), maxLines: 2, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppColors.textSecondaryFor(context))),
                   ],
                 ),
               ),

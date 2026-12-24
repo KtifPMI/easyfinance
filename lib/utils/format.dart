@@ -89,20 +89,15 @@ String formatSignedMoney(double amount, {String currency = 'RUB'}) {
   return '$sign${formatMoney(amount, currency: currency)}';
 }
 
+/// Numeric date everywhere: dd.MM.yyyy, independent of the app locale.
 String formatDate(String iso) {
   final d = DateTime.tryParse(iso);
   if (d == null) return iso;
-  final locale = Intl.defaultLocale ?? 'ru';
-  final month = DateFormat.MMM(locale).format(d);
-  return '${d.day.toString().padLeft(2, '0')} $month';
+  return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 }
 
-String formatDateLong(String iso) {
-  final d = DateTime.tryParse(iso);
-  if (d == null) return iso;
-  final locale = Intl.defaultLocale ?? 'ru';
-  return DateFormat.yMMMd(locale).format(d);
-}
+/// Numeric date everywhere: dd.MM.yyyy, independent of the app locale.
+String formatDateLong(String iso) => formatDate(iso);
 
 String formatDayLabel(String iso, BuildContext context) {
   final date = DateTime.tryParse(iso);

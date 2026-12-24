@@ -1,3 +1,7 @@
+import '../utils/category_translations.dart';
+
+import '../utils/category_translations.dart';
+
 class Recommendation {
   final String id;
   final String title;
@@ -24,18 +28,18 @@ class Recommendation {
   String get titleKey => 'recommend.$_baseId.title';
   String get descKey => 'recommend.$_baseId.desc';
 
-  String localizeTitle(String translated) {
+  String localizeTitle(String translated, {String locale = 'ru'}) {
     var s = translated;
     for (final e in titleArgs.entries) {
-      s = s.replaceAll('{${e.key}}', e.value);
+      s = s.replaceAll('{${e.key}}', translateCategory(e.value, locale));
     }
     return s;
   }
 
-  String localizeDesc(String translated) {
+  String localizeDesc(String translated, {String locale = 'ru'}) {
     var s = translated;
     for (final e in descArgs.entries) {
-      s = s.replaceAll('{${e.key}}', e.value);
+      s = s.replaceAll('{${e.key}}', translateCategory(e.value, locale));
     }
     return s;
   }

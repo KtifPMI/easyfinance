@@ -237,7 +237,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(context.tr(labelKey), style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.textSecondaryFor(context))),
+          Expanded(child: Text(context.tr(labelKey), style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppColors.textSecondaryFor(context)))),
           Text(value, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: color ?? AppColors.textFor(context))),
         ],
       ),
@@ -286,11 +286,13 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('budget.forecast'),
-                  style: Theme.of(context)
-                      .textTheme
-                      .labelSmall!
-                      .copyWith(color: AppColors.textSecondaryFor(context))),
+              Expanded(
+                child: Text(context.tr('budget.forecast'),
+                    style: Theme.of(context)
+                        .textTheme
+                        .labelSmall!
+                        .copyWith(color: AppColors.textSecondaryFor(context))),
+              ),
               Text('${forecastPct.round()}%',
                   style: Theme.of(context)
                       .textTheme
@@ -368,7 +370,7 @@ class _PlanScreenState extends State<PlanScreen> with TickerProviderStateMixin {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(context.tr('budget.forecast'), style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppColors.textSecondaryFor(context))),
+                  Expanded(child: Text(context.tr('budget.forecast'), style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppColors.textSecondaryFor(context)))),
                   Text('${forecastPct.round()}%', style: Theme.of(context).textTheme.labelSmall!.copyWith(color: color, fontWeight: FontWeight.w600)),
                 ],
               ),

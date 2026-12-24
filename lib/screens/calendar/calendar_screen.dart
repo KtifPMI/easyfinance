@@ -340,11 +340,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                 Icon(Icons.check_circle, size: 14, color: AppColors.success),
                                 const SizedBox(width: 4),
                                 Flexible(
-                                  child: Text('calendar.confirmed'.tr(), maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600, color: AppColors.success)),
+                                  child: Text('calendar.confirmed'.tr(), maxLines: 2, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600, color: AppColors.success)),
                                 ),
                               ] else if (isOverdue) ...[
                                 const SizedBox(width: 6),
-                                Text('• ${context.tr('calendar.overdue')}', maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600, color: AppColors.expense)),
+                                Flexible(child: Text('• ${context.tr('calendar.overdue')}', maxLines: 2, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w600, color: AppColors.expense))),
                               ],
                             ],
                           ),

@@ -176,7 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('settings.language'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('settings.language'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
               Text(label, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
             ],
           ),
@@ -194,7 +194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(context.tr('settings.dark_mode'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+            Expanded(child: Text(context.tr('settings.dark_mode'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
             Switch(
               value: themeStore.isDark,
               onChanged: (_) => themeStore.toggle(),
@@ -214,7 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(context.tr('settings.pin_code'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+            Expanded(child: Text(context.tr('settings.pin_code'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
             Switch(
               value: _pinEnabled,
               onChanged: (v) async {
@@ -248,7 +248,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(context.tr('settings.show_kopeks'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context))),
+                Expanded(child: Text(context.tr('settings.show_kopeks'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context)))),
                 Switch(
                   value: _kopeksEnabled,
                   onChanged: (v) async {
@@ -290,7 +290,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(context.tr('settings.show_kopeks_ops'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context))),
+                Expanded(child: Text(context.tr('settings.show_kopeks_ops'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context)))),
                 Switch(
                   value: _kopeksInOpsEnabled,
                   onChanged: (v) async {
@@ -319,7 +319,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(context.tr('settings.show_kopeks_reports'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context))),
+                Expanded(child: Text(context.tr('settings.show_kopeks_reports'), style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: AppColors.textFor(context)))),
                 Switch(
                   value: _kopeksInReportsEnabled,
                   onChanged: (v) async {
@@ -536,7 +536,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(context.tr('settings.start_screen'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('settings.start_screen'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
               Icon(Icons.chevron_right, color: AppColors.textSecondaryFor(context)),
             ],
           ),
@@ -551,10 +551,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.tr('settings.language')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ...['ru', 'en', 'es', 'it', 'fr', 'de', 'pt', 'tr'].map((code) => ListTile(
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ...['ru', 'en', 'es', 'it', 'fr', 'de', 'pt', 'tr'].map((code) => ListTile(
               title: Text(context.tr('settings.language_$code')),
               leading: Icon(Icons.check_circle, color: current == code ? AppColors.primary : Colors.transparent),
               onTap: () async {
@@ -564,10 +567,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 // setLocale перезагружает переводы асинхронно, поэтому ждём его
                 // и только потом пересобираем демо-данные на новом языке.
                 await context.setLocale(locale);
-                if (context.mounted) context.read<FinanceStore>().relocalizeDemoData();
-              },
-            )),
-          ],
+                    if (context.mounted) context.read<FinanceStore>().relocalizeDemoData();
+                  },
+                )),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -608,7 +613,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Icon(Icons.dashboard_customize_outlined, color: AppColors.primary, size: 20),
               const SizedBox(width: 12),
-              Text(context.tr('settings.home_screen'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('settings.home_screen'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
             ],
           ),
         ),
@@ -627,7 +632,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Icon(Icons.support_agent, color: AppColors.primary, size: 20),
               const SizedBox(width: 12),
-              Text(context.tr('settings.support'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('settings.support'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
             ],
           ),
         ),
@@ -664,7 +669,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Icon(Icons.file_download_outlined, color: AppColors.primary, size: 20),
               const SizedBox(width: 12),
-              Text(context.tr('settings.export_csv'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context))),
+              Expanded(child: Text(context.tr('settings.export_csv'), style: TextStyle(fontSize: 16, color: AppColors.textFor(context)))),
             ],
           ),
         ),
@@ -683,7 +688,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               Icon(Icons.delete_forever_outlined, color: AppColors.danger, size: 20),
               const SizedBox(width: 12),
-              Text(context.tr('settings.delete_account'), style: TextStyle(fontSize: 16, color: AppColors.danger)),
+              Expanded(child: Text(context.tr('settings.delete_account'), style: TextStyle(fontSize: 16, color: AppColors.danger))),
             ],
           ),
         ),

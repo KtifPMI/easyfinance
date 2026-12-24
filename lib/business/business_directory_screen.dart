@@ -609,6 +609,7 @@ class _BusinessDirectoryScreenState extends State<BusinessDirectoryScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             DropdownButtonFormField<DimensionGroup>(
+                              isExpanded: true,
                               initialValue: group,
                               decoration: InputDecoration(
                                 labelText: context.tr('business.group_label'),

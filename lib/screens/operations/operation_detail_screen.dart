@@ -51,7 +51,7 @@ class OperationDetailScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 _tagsCard(context, op),
               ],
-              const Spacer(),
+              const SizedBox(height: 16),
               _bottomActions(context, store, op),
             ],
           ),
@@ -177,7 +177,8 @@ class OperationDetailScreen extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 110, child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context)))),
+          Flexible(child: Text(label, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondaryFor(context)))),
+          const SizedBox(width: 12),
           Expanded(child: Text(value, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
         ],
       ),
@@ -263,10 +264,10 @@ class OperationDetailScreen extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          SizedBox(
-            width: 120,
+          Flexible(
             child: Text(label, style: TextStyle(fontSize: 14, color: AppColors.textSecondaryFor(context))),
           ),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(value, style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, color: AppColors.textFor(context))),
           ),

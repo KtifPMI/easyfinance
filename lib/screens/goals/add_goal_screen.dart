@@ -590,6 +590,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
 
             _label(context.tr('goals.want_to')),
             DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _type,
               decoration: _decoration(),
               items: [
@@ -603,6 +604,7 @@ class _AddGoalScreenState extends State<AddGoalScreen> {
             if (_type != null) ...[
               _label(context.tr('goals.category')),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _categoryId,
                 decoration: _decoration(),
                 items: cats.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
