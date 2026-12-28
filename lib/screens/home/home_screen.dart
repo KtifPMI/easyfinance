@@ -7,6 +7,7 @@ import '../../components/common/screen_hint.dart';
 import '../../components/common/screen_scaffold.dart';
 import '../../components/home/fin_health_card.dart';
 import '../../components/home/promo_banner.dart';
+import '../../components/home/stories_pager.dart';
 import '../../components/common/app_logo.dart';
 import '../../store/finance_store.dart';
 import '../../models/financial_event.dart';
@@ -180,6 +181,13 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       );
     }
+    return StoriesPager(
+      fallback: _buildGreenBalanceCard(context, store),
+      apiClient: store.apiClient,
+    );
+  }
+
+  Widget _buildGreenBalanceCard(BuildContext context, FinanceStore store) {
     final savings = store.monthIncome - store.monthExpense;
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountsScreen())),

@@ -139,6 +139,8 @@ class ApiClient {
     return Uri.parse(baseUrl).replace(queryParameters: params);
   }
 
+  Uri buildGetUri(String method, Map<String, String> extraParams) => _buildUri(method, extraParams);
+
   Uri buildPostUri(String method) {
     final params = <String, String>{
       'method': method,
