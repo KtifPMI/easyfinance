@@ -35,11 +35,13 @@ jobs:
           set -euo pipefail
           echo "$P12_B64" | base64 --decode > cert.p12
           echo "$PROV_B64" | base64 --decode > profile.mobileprovision
-          security create-keychain -p "buildpass" build.keychain
-          security default-keychain -s build.keychain
-          security unlock-keychain -p "buildpass" build.keychain
-          security import cert.p12 -k build.keychain -P "$P12_PASS" -A -t cert -f pkcs12
-          security set-key-partition-list -S apple-tool:,apple: -s -k "buildpass" build.keychain
+          KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+          security create-keychain -p "buildpass" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "buildpass" "$KEYCHAIN_PATH"
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychain -d user)
+          security import cert.p12 -k "$KEYCHAIN_PATH" -P "$P12_PASS" -A -t cert -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "buildpass" "$KEYCHAIN_PATH"
           mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
           cp profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/
           sed -i '' "s|IOS_PROFILE_NAME|${PROFILE_NAME}|" ios/ExportOptions.plist
