@@ -1,0 +1,71 @@
+name: Build signed iOS IPA (TestFlight only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_name:
+        description: 'Marketing version (e.g. 2.0.0)'
+        required: true
+        default: '2.0.0'
+      build_number:
+        description: 'Build number (integer)'
+        required: true
+        default: '1'
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.44.2'
+
+      - name: Setup signing and App Store Connect API key
+        env:
+          P12_B64: ${{ secrets.IOS_DIST_P12_BASE64 }}
+          P12_PASS: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          PROV_B64: ${{ secrets.IOS_MOBILEPROVISION_BASE64 }}
+          PROFILE_NAME: ${{ secrets.IOS_PROFILE_NAME }}
+          ASC_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          set -euo pipefail
+          echo "$P12_B64" | base64 --decode > cert.p12
+          echo "$PROV_B64" | base64 --decode > profile.mobileprovision
+          security create-keychain -p "buildpass" build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p "buildpass" build.keychain
+          security import cert.p12 -k build.keychain -P "$P12_PASS" -A -t cert -f pkcs12
+          security set-key-partition-list -S apple-tool:,apple: -s -k "buildpass" build.keychain
+          mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+          cp profile.mobileprovision ~/Library/MobileDevice/Provisioning\ Profiles/
+          sed -i '' "s|IOS_PROFILE_NAME|${PROFILE_NAME}|" ios/ExportOptions.plist
+          mkdir -p private_keys
+          echo "$ASC_KEY" > "private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          chmod 600 "private_keys/AuthKey_${ASC_KEY_ID}.p8"
+          rm -f cert.p12 profile.mobileprovision
+
+      - name: Build signed IPA
+        run: |
+          flutter pub get
+          flutter build ipa --release \
+            --export-options-plist=ios/ExportOptions.plist \
+            --build-name=${{ inputs.build_name }} \
+            --build-number=${{ inputs.build_number }}
+
+      - name: Upload to TestFlight (NO App Review submission)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcrun altool --upload-app --type ios \
+            --file build/ios/ipa/*.ipa \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EasyFinance-signed-IPA
+          path: build/ios/ipa/*.ipa
