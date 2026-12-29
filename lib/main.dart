@@ -1,4 +1,5 @@
 import 'dart:ui' show PlatformDispatcher;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:provider/provider.dart';
@@ -31,11 +32,13 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await EasyLocalization.ensureInitialized();
 
-  try {
-    tz_data.initializeTimeZones();
-    await Workmanager().initialize(notificationCallbackDispatcher);
-  } catch (e, stack) {
-    debugPrint('Workmanager init error: $e\n$stack');
+  if (defaultTargetPlatform != TargetPlatform.iOS) {
+    try {
+      tz_data.initializeTimeZones();
+      await Workmanager().initialize(notificationCallbackDispatcher);
+    } catch (e, stack) {
+      debugPrint('Workmanager init error: $e\n$stack');
+    }
   }
 
   FlutterError.onError = (details) {
@@ -61,7 +64,9 @@ void main() async {
     final notif = NotificationService();
     await notif.init();
     await notif.rescheduleAll();
-    await notif.registerDailyTask();
+    if (defaultTargetPlatform != TargetPlatform.iOS) {
+      await notif.registerDailyTask();
+    }
     await notif.trackAppOpen();
   } catch (e, stack) {
     debugPrint('Notification init error: $e\n$stack');
